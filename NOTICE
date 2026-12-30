@@ -1,0 +1,13 @@
+Swarm it! 0.2.0
+Copyright 2026 Swarm it! contributors
+Licensed under the Apache License, Version 2.0.
+
+The compiled software uses MoonBit core, Copyright 2026 International
+Digital Economy Academy, licensed under Apache-2.0.
+
+The standalone browser lab includes Three.js and OrbitControls,
+Copyright © 2010-2026 three.js authors, under the MIT license.
+See third_party/THREE-LICENSE.txt and the embedded third-party notice.
+
+MoonRL is an optional, separately installed Apache-2.0 dependency.
+All maps, workloads and benchmark runs in this repository are synthetic.

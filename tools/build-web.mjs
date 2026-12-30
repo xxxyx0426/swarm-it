@@ -62,7 +62,10 @@ export async function buildWeb() {
   const template = readFileSync(join(root, 'web', 'index.html'), 'utf8')
   const css = readFileSync(join(root, 'web', 'lab.css'), 'utf8')
 
+  const notices = ['NOTICE', 'LICENSE', 'third_party/THREE-LICENSE.txt']
+    .map(file => readFileSync(join(root, file), 'utf8')).join('\n\n')
   const html = template
+    .replace('</head>', () => '<script type="text/plain" id="licenses">' + notices + '</script>\n</head>')
     .replace('/* STYLE */', () => css)
     .replace('/* APP */', () => appCode.replaceAll('</script', '<\\/script'))
 

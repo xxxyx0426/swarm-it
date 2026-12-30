@@ -1,6 +1,6 @@
 {
   "name": "swarm-it-lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Local build and verification tools for the Swarm it! MoonBit module",
@@ -11,7 +11,9 @@
   "scripts": {
     "build:web": "node tools/build-web.mjs",
     "test": "node tools/verify.mjs",
-    "test:interop": "node tests/interop.mjs"
+    "test:interop": "node tests/interop.mjs",
+    "benchmark": "node tools/benchmark.mjs",
+    "benchmark:check": "node tools/benchmark.mjs --check"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
