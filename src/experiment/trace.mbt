@@ -23,6 +23,8 @@ pub(all) struct Trace {
   schema : String
   algorithm : String
   seed : Int32
+  streams : Array[Int32]
+  model : @learn.Model?
   scenario : @wh.Scenario
   records : Array[Record]
   returns : Array[Double]
@@ -30,6 +32,30 @@ pub(all) struct Trace {
 
 ///|
 const TRACE_SCHEMA = "swarm-it/trace-v1"
+
+///|
+fn streams(seed : Int32, count : Int32) -> Array[Int32] {
+  Array::makei(count, id => @swarm.policy_seed(seed, id))
+}
+
+///|
+/// Bound the retained replay, including fan-out from dense radios. The
+/// streaming metric path keeps no history and is not subject to this limit.
+fn reserve(
+  observations : Array[@wh.Observation],
+  available : Int32,
+) -> Int32 raise @swarm.SimError {
+  let mut remaining = available - 1024
+  for o in observations {
+    remaining -= 512 + o.tiles.length() + 128 * o.messages.length()
+  }
+  guard remaining >= 0 else {
+    raise @swarm.Invalid(
+      "trace budget exceeded (32 MiB estimate). Reduce horizon or radio range, or use batch",
+    )
+  }
+  remaining
+}
 
 ///|
 fn views(observations : Array[@wh.Observation]) -> Array[View] {
@@ -56,7 +82,7 @@ fn execute(
   horizon : Int32,
   records? : Array[Record],
 ) -> @swarm.Summary raise @swarm.SimError {
-  check_name(policy.name)
+  let mut budget = 32 * 1024 * 1024
   guard seed >= 0 else {
     raise @swarm.Invalid("evaluation seed must be non-negative")
   }
@@ -64,6 +90,7 @@ fn execute(
     reset: value => {
       let inputs = world.reset(value)
       if records is Some(history) {
+        budget = reserve(inputs, budget)
         history.push({
           frame: world.frame(),
           views: views(inputs),
@@ -76,6 +103,7 @@ fn execute(
     step: actions => {
       let transition = world.step(actions)
       if records is Some(history) {
+        budget = reserve(transition.observations, budget)
         history.push({
           frame: world.frame(),
           views: views(transition.observations),
@@ -105,6 +133,8 @@ pub fn record(
     schema: TRACE_SCHEMA,
     algorithm: policy.name,
     seed,
+    streams: streams(seed, frozen.starts.length()),
+    model: policy.model.map(saved),
     scenario: frozen,
     records,
     returns: result.returns,
@@ -141,25 +171,50 @@ fn compare_tick(
 }
 
 ///|
-pub fn Trace::verify(self : Trace) -> @wh.Metrics raise @swarm.SimError {
+/// Replay submitted actions. Supply a policy to also recompute its decisions.
+pub fn Trace::verify(
+  self : Trace,
+  policy? : Policy,
+) -> @wh.Metrics raise @swarm.SimError {
   guard self.schema == TRACE_SCHEMA && self.seed >= 0 else {
     raise @swarm.Invalid("unsupported trace version or evaluation seed")
   }
   check_name(self.algorithm)
   let world = @wh.World::new(self.scenario, seed=self.seed)
   let count = self.scenario.starts.length()
+  guard self.streams == streams(self.seed, count) else {
+    raise @swarm.Invalid("inconsistent policy seeds")
+  }
+  let controllers = match policy {
+    None => None
+    Some(p) => {
+      guard p.name == self.algorithm && p.model == self.model else {
+        raise @swarm.Invalid("policy metadata mismatch")
+      }
+      Some(Array::makei(count, id => (p.make)(id, self.streams[id])))
+    }
+  }
   guard self.records.length() > 1 && self.records[0].actions.is_empty() else {
     raise @swarm.Invalid("missing initial frame or nonempty initial actions")
   }
-  compare_tick(self.records[0], world, world.observations(), [])
+  let mut inputs = world.observations()
+  compare_tick(self.records[0], world, inputs, [])
   let returns = Array::make(count, 0.0)
   for i in 1..<self.records.length() {
     let row = self.records[i]
     guard world.termination() == Running && row.actions.length() == count else {
       raise @swarm.Invalid("unexpected actions at tick \{i}")
     }
+    if controllers is Some(agents) {
+      for id in 0..<count {
+        guard agents[id](inputs[id]) == row.actions[id] else {
+          raise @swarm.Invalid("policy diverged at tick \{i} for agent \{id}")
+        }
+      }
+    }
     let transition = world.step(row.actions)
     compare_tick(row, world, transition.observations, transition.rewards)
+    inputs = transition.observations
     for id in 0..<count {
       returns[id] += transition.rewards[id]
     }
@@ -171,4 +226,25 @@ pub fn Trace::verify(self : Trace) -> @wh.Metrics raise @swarm.SimError {
     raise @swarm.Invalid("incorrect episode returns")
   }
   world.metrics()
+}
+
+///|
+/// Check decisions of a built-in policy as well as the replay. This proves
+/// consistency under the supplied inputs and does not authenticate the author.
+pub fn Trace::audit(self : Trace) -> @wh.Metrics raise @swarm.SimError {
+  let policy = match self.algorithm {
+    "independent" => independent()
+    "coordinated" => coordinated()
+    "q" => {
+      guard self.model is Some(model) else {
+        raise @swarm.Invalid("missing frozen Q table")
+      }
+      trained(model)
+    }
+    _ =>
+      raise @swarm.Invalid(
+        "custom policy requires verify with a supplied policy",
+      )
+  }
+  self.verify(policy~)
 }

@@ -15,6 +15,8 @@ pub fn benchmark(@scenarios.Recipe, Array[Int32], Array[Policy]) -> Report raise
 
 pub fn coordinated() -> Policy
 
+pub fn custom(String, (Int32, Int32) -> (@warehouse.Observation) -> @warehouse.Action) -> Policy raise @swarm-it.SimError
+
 pub fn independent() -> Policy
 
 pub fn paired(Array[Case], Array[Policy]) -> Report raise @swarm-it.SimError
@@ -57,9 +59,10 @@ pub(all) struct Delta {
   difference : Scores
 }
 
-pub(all) struct Policy {
+pub struct Policy {
   name : String
   make : (Int32, Int32) -> (@warehouse.Observation) -> @warehouse.Action
+  // private fields
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -73,6 +76,7 @@ pub(all) struct Record {
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Report {
   schema : String
+  model : @learn.Model?
   cases : Array[Case]
   trials : Array[Trial]
   aggregates : Array[Aggregate]
@@ -97,11 +101,14 @@ pub(all) struct Trace {
   schema : String
   algorithm : String
   seed : Int32
+  streams : Array[Int32]
+  model : @learn.Model?
   scenario : @warehouse.Scenario
   records : Array[Record]
   returns : Array[Double]
 }
-pub fn Trace::verify(Self) -> @warehouse.Metrics raise @swarm-it.SimError
+pub fn Trace::audit(Self) -> @warehouse.Metrics raise @swarm-it.SimError
+pub fn Trace::verify(Self, policy? : Policy) -> @warehouse.Metrics raise @swarm-it.SimError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Trial {

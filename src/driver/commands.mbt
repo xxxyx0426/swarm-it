@@ -156,13 +156,13 @@ pub fn execute(request : Json) -> Json raise @swarm.SimError {
       )
       @json.to_json(@learn.train(get_recipe(fields), episodes~))
     }
-    "verify" => {
+    "verify" | "audit" => {
       allowed(fields, ["trace"])
       guard fields.get("trace") is Some(input) else {
         raise @swarm.Invalid("missing trace")
       }
       let trace : @exp.Trace = decode(input, "trace")
-      @json.to_json(trace.verify())
+      @json.to_json(if op == "audit" { trace.audit() } else { trace.verify() })
     }
     _ => raise @swarm.Invalid("unknown operation '\{op}'")
   }

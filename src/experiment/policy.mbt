@@ -1,24 +1,46 @@
 ///|
 /// Each factory creates a fresh controller for a single agent on each reset.
-pub(all) struct Policy {
+pub struct Policy {
   name : String
   make : (Int32, Int32) -> (@wh.Observation) -> @wh.Action
+  priv model : @learn.Model?
+}
+
+///|
+pub fn custom(
+  name : String,
+  make : (Int32, Int32) -> (@wh.Observation) -> @wh.Action,
+) -> Policy raise @swarm.SimError {
+  check_name(name)
+  guard !["independent", "coordinated", "q"].contains(name) else {
+    raise @swarm.Invalid("reserved policy name '\{name}'")
+  }
+  { name, make, model: None, }
+}
+
+///|
+fn saved(model : @learn.Model) -> @learn.Model {
+  { ..model, q: model.q.map(row => row.copy()), }
 }
 
 ///|
 pub fn independent() -> Policy {
-  { name: "independent", make: @policies.independent, }
+  { name: "independent", make: @policies.independent, model: None, }
 }
 
 ///|
 pub fn coordinated() -> Policy {
-  { name: "coordinated", make: @policies.coordinated, }
+  { name: "coordinated", make: @policies.coordinated, model: None, }
 }
 
 ///|
 pub fn trained(model : @learn.Model) -> Policy raise @swarm.SimError {
   let frozen = model.freeze()
-  { name: "q", make: (_, _) => obs => frozen.act(obs), }
+  {
+    name: "q",
+    make: (_, _) => obs => frozen.act(obs),
+    model: Some(saved(model)),
+  }
 }
 
 ///|

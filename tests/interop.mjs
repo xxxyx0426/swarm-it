@@ -34,6 +34,7 @@ try {
     const actual = read(output)
     assert.deepEqual(actual, expected, name + ' native and JS traces')
     assert.deepEqual(json('verify', '--trace', output), js({ op: 'verify', trace: actual }))
+    assert.deepEqual(json('audit', '--trace', output), js({ op: 'audit', trace: actual }))
     assert.deepEqual(expected.scenario, json('generate', '--config', path, '--seed', String(seed)))
     assert.equal(actual.records.length, actual.records.at(-1).frame.metrics.steps + 1)
     for (const { frame } of actual.records) {
@@ -53,6 +54,9 @@ try {
   cli('train', '--episodes', '30', '--config', config('train'), '--out', modelPath)
   const trained = read(modelPath)
   assert.deepEqual(trained, js({ op: 'train', config: read(config('train')), episodes: 30 }))
+  const learned = json('run', '--algorithm', 'q', '--model', modelPath, '--seed', '20')
+  assert.deepEqual(learned.model, trained.model)
+  assert.deepEqual(js({ op: 'audit', trace: learned }), learned.records.at(-1).frame.metrics)
   const args = ['batch', '--config', config('crossdock'), '--seeds', '3,4,5',
     '--algorithms', 'independent,coordinated,q', '--model', modelPath]
   const { report, csv } = js({ op: 'batch', config: read(config('crossdock')), seeds: [3,4,5],

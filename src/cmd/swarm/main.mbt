@@ -8,6 +8,7 @@ let usage =
   #|swarm batch [--seeds 1,2,3] [--format json|csv]     compare on paired seeds
   #|swarm train [--episodes 80]                         fit a shared Q table
   #|swarm verify --trace FILE                           recompute a trace
+  #|swarm audit --trace FILE                            also recompute policy decisions
   #|
   #|--config FILE        recipe or explicit scenario (train takes a recipe)
   #|--algorithms LIST    batch policies, e.g. independent,coordinated,q

@@ -62,6 +62,7 @@ pub(all) struct Comparison {
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct Report {
   schema : String
+  model : @learn.Model?
   cases : Array[Case]
   trials : Array[Trial]
   aggregates : Array[Aggregate]
@@ -159,8 +160,11 @@ pub fn paired(
     raise @swarm.Invalid("paired requires at least one case and one policy")
   }
   let labels = []
+  let mut model = None
   for policy in policies {
-    check_name(policy.name)
+    if policy.model is Some(weights) {
+      model = Some(saved(weights))
+    }
     guard !labels.contains(policy.name) else {
       raise @swarm.Invalid("duplicate policy name")
     }
@@ -212,6 +216,7 @@ pub fn paired(
   })
   {
     schema: "swarm-it/report-v1",
+    model,
     cases: inputs,
     trials,
     aggregates,

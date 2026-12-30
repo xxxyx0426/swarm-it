@@ -1,6 +1,6 @@
 ///|
-fn stop() -> @experiment.Policy {
-  { name: "always_wait", make: (_, _) => _ => @wh.act(Wait), }
+fn stop() -> @experiment.Policy raise @swarm.SimError {
+  @experiment.custom("always_wait", (_, _) => _ => @wh.act(Wait))
 }
 
 ///|
@@ -14,18 +14,15 @@ test "order, extra random consumption and repeated evaluation cannot alter a pai
   let seeds = [3, 5, 8, 13, 21]
   let a = @experiment.independent()
   let b = @experiment.coordinated()
-  let noisy : @experiment.Policy = {
-    name: "waste_rng",
-    make: (id, seed) => {
-      let decide = @policies.independent(id, seed)
-      o => {
-        for i in 0..<40 {
-          ignore(@swarm.sample(seed, o.tick, id, i, 10))
-        }
-        decide(o)
+  let noisy = @experiment.custom("waste_rng", (id, seed) => {
+    let decide = @policies.independent(id, seed)
+    o => {
+      for i in 0..<40 {
+        ignore(@swarm.sample(seed, o.tick, id, i, 10))
       }
-    },
-  }
+      decide(o)
+    }
+  })
   let x = @experiment.benchmark(recipe, seeds, [a, b, noisy])
   let y = @experiment.benchmark(recipe, seeds, [b, a])
   assert_true(x.cases == y.cases)
@@ -96,11 +93,18 @@ test "invalid pairing keys and reserved training seeds fail before execution" {
       ([1, 1], [p]),
       ([2], []),
       ([1], [p, p]),
-      ([1], [{ ..p, name: "=formula", }]),
-      ([1], [{ ..p, name: "comma,name", }]),
     ] {
     let ok = try {
       ignore(@experiment.benchmark(recipe, seeds, policies))
+      true
+    } catch {
+      _ => false
+    }
+    assert_false(ok)
+  }
+  for bad in ["=formula", "comma,name", "q", "independent", "coordinated"] {
+    let ok = try {
+      ignore(@experiment.custom(bad, p.make))
       true
     } catch {
       _ => false

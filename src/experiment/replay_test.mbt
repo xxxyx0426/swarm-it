@@ -69,19 +69,86 @@ test "the first divergent tick is reported and truncated logs cannot pass" {
 
 ///|
 test "a custom strategy can mutate its own input without changing recorded views" {
-  let custom : @experiment.Policy = {
-    name: "park",
-    make: (_, _) => {
-      o => {
-        o.tiles.clear()
-        o.messages.clear()
-        @wh.act(Wait)
-      }
-    },
-  }
+  let custom = @experiment.custom("park", (_, _) => {
+    o => {
+      o.tiles.clear()
+      o.messages.clear()
+      @wh.act(Wait)
+    }
+  })
   let trace = @experiment.record(fixture(), custom, seed=17)
   let m = trace.verify()
   assert_eq(m.completed, 0)
   assert_eq(m.deadlocks, 4)
   assert_true(trace.records[0].views[0].tiles.length() > 0)
+  assert_true(trace.verify(policy=custom) == m)
+  let supported = try {
+    ignore(trace.audit())
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(supported)
+}
+
+///|
+test "policy audit checks decisions beyond physical replay consistency" {
+  let trace = @experiment.record(fixture(), @experiment.coordinated(), seed=8)
+  assert_true(trace.verify() == trace.audit())
+  let mislabeled = { ..trace, algorithm: "independent", }
+  assert_true(mislabeled.verify() == trace.verify())
+  let msg = try {
+    ignore(mislabeled.audit())
+    ""
+  } catch {
+    e => e.message()
+  }
+  assert_true(msg.contains("policy diverged at tick 1"))
+  assert_eq(replay_error({ ..trace, seed: 0, }), "inconsistent policy seeds")
+}
+
+///|
+test "a saved Q policy stays reproducible after the caller edits the training result" {
+  let r = @scenarios.standard()
+  let training = @learn.train(
+    { ..r, waves: 1, agents: 2, layout: "open", },
+    episodes=5,
+  )
+  let controller = @experiment.trained(training.model)
+  training.model.q.clear()
+  let trace = @experiment.record(fixture(), controller, seed=0)
+  let report = @experiment.benchmark(r, [1], [controller])
+  assert_true(trace.model == report.model)
+  guard report.model is Some(model) else { fail("model omitted") }
+  model.q.clear()
+  assert_true(trace.verify() == trace.audit())
+}
+
+///|
+test "bounded replay refuses dense fan-out but metrics can still run" {
+  let cells : Array[@wh.Pos] = Array::makei(64, x => { x, y: 0, })
+  let scenario : @wh.Scenario = {
+    rows: [String::from_array(Array::make(64, '.'))],
+    starts: cells,
+    jobs: cells.mapi((i, p) => {
+      agent: i,
+      pickup: p,
+      dropoff: cells[63 - i],
+      release: 0,
+    }),
+    settings: { ..@wh.defaults(), radius: 0, radio: 128, horizon: 80, },
+    closures: [],
+  }
+  let sender = @experiment.custom("broadcast", (_, _) => {
+    _ => @wh.act(Wait, intent=Wait)
+  })
+  let msg = try {
+    ignore(@experiment.record(scenario, sender, seed=8))
+    ""
+  } catch {
+    e => e.message()
+  }
+  assert_true(msg.contains("trace budget exceeded"))
+  let report = @experiment.paired([{ seed: 8, scenario, }], [sender])
+  assert_eq(report.trials[0].metrics.steps, 80)
 }
