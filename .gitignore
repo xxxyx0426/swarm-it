@@ -1,0 +1,13 @@
+/.tools/
+/_build/
+/dist/
+/reports/
+/.local/
+/node_modules/
+.mooncakes/
+.moonagent/
+.DS_Store
+.env
+.env.*
+*.log
+__pycache__/

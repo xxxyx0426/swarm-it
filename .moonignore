@@ -1,0 +1,12 @@
+/.tools/
+/.local/
+/dist/
+/reports/
+/node_modules/
+/web/
+/tools/
+/tests/
+/bench/results/
+/docs/media/
+*.log
+__pycache__/
