@@ -1,0 +1,9 @@
+import {
+  "moonbitlang/core/json",
+  "xxxyx0426/swarm-it" @swarm,
+  "xxxyx0426/swarm-it/experiment" @exp,
+  "xxxyx0426/swarm-it/scenarios",
+  "xxxyx0426/swarm-it/warehouse" @wh,
+}
+
+pkgtype(kind: "executable")

@@ -1,0 +1,31 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-moonrl"
+
+import {
+  "moonbitstack/moonrl/marl",
+  "xxxyx0426/swarm-it",
+  "xxxyx0426/swarm-it/experiment",
+  "xxxyx0426/swarm-it/warehouse",
+}
+
+// Values
+pub fn action(Int32) -> @warehouse.Action raise @swarm-it.SimError
+
+pub fn encode(@warehouse.Observation) -> Array[Double]
+
+pub fn policy(String, (Int32, Int32) -> (Array[Double]) -> @warehouse.Action) -> @experiment.Policy raise @swarm-it.SimError
+
+// Errors
+
+// Types and methods
+type Adapter
+pub fn Adapter::checked_step(Self, Array[Int32]) -> (Array[Array[Double]], Array[Double], Array[Bool], Array[Bool]) raise @swarm-it.SimError
+pub fn Adapter::last_error(Self) -> String?
+pub fn Adapter::metrics(Self) -> @warehouse.Metrics
+pub fn Adapter::new(@warehouse.Scenario, seed~ : Int32) -> Self raise @swarm-it.SimError
+pub impl @marl.MultiEnv for Adapter
+pub impl @marl.ParallelEnv for Adapter
+
+// Type aliases
+
+// Traits

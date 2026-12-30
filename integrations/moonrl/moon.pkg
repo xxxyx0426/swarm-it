@@ -1,0 +1,12 @@
+import {
+  "xxxyx0426/swarm-it" @swarm,
+  "xxxyx0426/swarm-it/warehouse" @wh,
+  "xxxyx0426/swarm-it/learn",
+  "xxxyx0426/swarm-it/experiment" @exp,
+  "moonbitstack/moonrl/marl",
+}
+
+import {
+  "xxxyx0426/swarm-it/scenarios",
+  "xxxyx0426/swarm-moonrl" @adapter,
+} for "test"

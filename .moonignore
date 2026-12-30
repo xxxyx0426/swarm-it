@@ -6,6 +6,9 @@
 /web/
 /tools/
 /tests/
+/integrations/
+/package.json
+/package-lock.json
 /bench/results/
 /docs/media/
 *.log

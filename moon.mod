@@ -1,6 +1,6 @@
 name = "xxxyx0426/swarm-it"
 
-version = "0.1.0"
+version = "0.2.0"
 
 source = "src"
 
@@ -8,7 +8,7 @@ license = "Apache-2.0"
 
 readme = "README.md"
 
-description = "Deterministic multi-agent experiments with local observations, paired trials and action replay"
+description = "Paired multi-agent robustness experiments with partial observations, fault sweeps and decision replay"
 
 keywords = [
   "multi-agent",

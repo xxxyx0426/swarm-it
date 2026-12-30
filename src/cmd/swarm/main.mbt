@@ -1,6 +1,6 @@
 ///|
 let usage =
-  #|Swarm it! 0.1.0    Local multi-agent experiments
+  #|Swarm it! 0.2.0    Local multi-agent experiments
   #|
   #|swarm defaults                                      print a recipe
   #|swarm generate [--seed 42]                          materialize a scenario
