@@ -6,13 +6,17 @@ let usage =
   #|swarm generate [--seed 42]                          materialize a scenario
   #|swarm run [--algorithm coordinated] [--seed 42]     emit a complete trace
   #|swarm batch [--seeds 1,2,3] [--format json|csv]     compare on paired seeds
+  #|swarm stress-defaults                               print a fault sweep plan
+  #|swarm stress [--axes noise,loss] [--levels 0,50,100] sweep paired conditions
+  #|swarm replay --report FILE --level 100 --seed 3 --algorithm coordinated
   #|swarm train [--algorithm q|mlp] [--episodes 80]     fit a Q table or MLP net
   #|swarm think --trace FILE [--tick 0] [--agent 0] [--net FILE]  inspect neural pass
   #|swarm verify --trace FILE                           recompute a trace
   #|swarm audit --trace FILE                            also recompute policy decisions
   #|
   #|--config FILE        recipe or explicit scenario (train takes a recipe)
-  #|--algorithms LIST    batch policies, e.g. independent,coordinated,q,mlp
+  #|--plan FILE          stress plan JSON, optional --axes / --levels take precedence
+  #|--algorithms LIST    batch or stress policies, e.g. independent,coordinated,q,mlp
   #|--model FILE         saved training output for q (or mlp)
   #|--net FILE           saved neural weights from train --algorithm mlp
   #|--out FILE           create a new file instead of printing to stdout
@@ -50,12 +54,13 @@ async fn command(args : Array[String]) -> Unit {
     }
     match name {
       "out" => output = Some(value)
-      "config" | "model" | "net" | "trace" => request[name] = read_input(value)
+      "config" | "model" | "net" | "trace" | "plan" | "report" =>
+        request[name] = read_input(value)
       "algorithm" | "format" => request[name] = Json::string(value)
-      "seed" | "episodes" | "tick" | "agent" =>
+      "seed" | "level" | "episodes" | "tick" | "agent" =>
         request[name] = @driver.parse(value)
-      "seeds" => request[name] = @driver.parse("[\{value}]")
-      "algorithms" =>
+      "seeds" | "levels" => request[name] = @driver.parse("[\{value}]")
+      "algorithms" | "axes" =>
         request[name] = Json::array(
           value.split(",").map(s => Json::string(s.to_owned())).collect(),
         )

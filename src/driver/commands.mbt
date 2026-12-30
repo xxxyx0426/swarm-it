@@ -136,10 +136,37 @@ pub fn execute(request : Json) -> Json raise @swarm.SimError {
       let policy = pick(name, fields)
       @json.to_json(@exp.record(scenario, policy, seed~))
     }
-    "batch" => {
-      allowed(fields, [
-        "config", "seeds", "algorithms", "model", "net", "format",
-      ])
+    "stress-defaults" => {
+      allowed(fields, [])
+      @json.to_json(@exp.default_stress())
+    }
+    "replay" => {
+      allowed(fields, ["report", "level", "seed", "algorithm"])
+      guard fields.get("report") is Some(raw) &&
+        fields.get("level") is Some(dose) &&
+        fields.get("seed") is Some(key) &&
+        fields.get("algorithm") is Some(name) else {
+        raise @swarm.Invalid(
+          "replay requires report, level, seed and algorithm",
+        )
+      }
+      let report : @exp.StressReport = decode(raw, "report")
+      @json.to_json(
+        report.replay(
+          decode(dose, "level"),
+          decode(key, "seed"),
+          decode(name, "algorithm"),
+        ),
+      )
+    }
+    "batch" | "stress" => {
+      let options = ["config", "seeds", "algorithms", "model", "net", "format"]
+      if op == "stress" {
+        options.push("plan")
+        options.push("axes")
+        options.push("levels")
+      }
+      allowed(fields, options)
       let seeds : Array[Int32] = decode(
         fields.get_or_default("seeds", [1, 2, 3, 4, 5]),
         "seeds",
@@ -176,6 +203,30 @@ pub fn execute(request : Json) -> Json raise @swarm.SimError {
         seed,
         scenario: materialize(fields, seed),
       })
+      if op == "stress" {
+        let base : @exp.StressPlan = match fields.get("plan") {
+          None => @exp.default_stress()
+          Some(p) => decode(p, "plan")
+        }
+        let axes = match fields.get("axes") {
+          None => base.axes
+          Some(a) => decode(a, "axes")
+        }
+        let levels = match fields.get("levels") {
+          None => base.levels
+          Some(l) => decode(l, "levels")
+        }
+        let report = @exp.stress(cases, policies, plan={ ..base, axes, levels, })
+        return match format {
+          "csv" => Json::string(report.csv())
+          "both" =>
+            {
+              "report": @json.to_json(report),
+              "csv": Json::string(report.csv()),
+            }
+          _ => @json.to_json(report)
+        }
+      }
       let report = @exp.paired(cases, policies)
       match format {
         "csv" => Json::string(report.csv())

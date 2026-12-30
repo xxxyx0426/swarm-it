@@ -17,6 +17,8 @@ pub fn coordinated() -> Policy
 
 pub fn custom(String, (Int32, Int32) -> (@warehouse.Observation) -> @warehouse.Action) -> Policy raise @swarm-it.SimError
 
+pub fn default_stress() -> StressPlan
+
 pub fn independent() -> Policy
 
 pub fn neural(@learn.Net) -> Policy raise @swarm-it.SimError
@@ -24,6 +26,8 @@ pub fn neural(@learn.Net) -> Policy raise @swarm-it.SimError
 pub fn paired(Array[Case], Array[Policy]) -> Report raise @swarm-it.SimError
 
 pub fn record(@warehouse.Scenario, Policy, seed~ : Int32) -> Trace raise @swarm-it.SimError
+
+pub fn stress(Array[Case], Array[Policy], plan? : StressPlan) -> StressReport raise @swarm-it.SimError
 
 pub fn trained(@learn.Model) -> Policy raise @swarm-it.SimError
 
@@ -98,6 +102,54 @@ pub(all) struct Scores {
   reward : Double
   steps : Double
 }
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StressAverage {
+  algorithm : String
+  n : Int32
+  truncated : Int32
+  mean : Scores
+  delta : Scores
+  improved : Int32
+  unchanged : Int32
+  degraded : Int32
+  deadlocks : Int32
+  recoveries : Int32
+  unresolved : Int32
+  recovery_rate : Double?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StressPlan {
+  axes : Array[String]
+  levels : Array[Int32]
+  noise : Int32
+  loss : Int32
+  delay : Int32
+  dropout : Int32
+}
+pub fn StressPlan::apply_to(Self, @warehouse.Scenario, Int32) -> @warehouse.Scenario raise @swarm-it.SimError
+pub fn StressPlan::validate(Self) -> Unit raise @swarm-it.SimError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StressPoint {
+  level : Int32
+  trials : Array[Trial]
+  aggregates : Array[StressAverage]
+  comparisons : Array[Comparison]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StressReport {
+  schema : String
+  plan : StressPlan
+  sources : Array[Case]
+  model : @learn.Model?
+  net : @learn.Net?
+  points : Array[StressPoint]
+}
+pub fn StressReport::csv(Self) -> String raise @swarm-it.SimError
+pub fn StressReport::replay(Self, Int32, Int32, String, policy? : Policy) -> Trace raise @swarm-it.SimError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Trace {

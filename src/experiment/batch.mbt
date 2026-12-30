@@ -244,23 +244,26 @@ pub fn benchmark(
 }
 
 ///|
-/// A tidy row per seed and algorithm. Policy names are restricted to safe
-/// identifiers before interpolation, so commas and formulas cannot be injected.
+const TRIAL_HEADER = "seed,algorithm,end,steps,tasks,completed,completion,throughput,mean_wait,waits,voluntary,attempts,conflicts,impacts,deadlocks,deadlock_ticks,deadlock_rate,recoveries,moves,shortest,traveled,efficiency,reward"
+
+///|
+fn Trial::csv_row(t : Trial) -> String raise @swarm.SimError {
+  check_name(t.algorithm)
+  let m = t.metrics
+  let status = match t.end {
+    Completed => "Completed"
+    Truncated => "Truncated"
+    Running => "Running"
+  }
+  "\{t.seed},\{t.algorithm},\{status},\{m.steps},\{m.tasks},\{m.completed},\{m.completion},\{m.throughput},\{m.mean_wait},\{m.waits},\{m.voluntary},\{m.attempts},\{m.conflicts},\{m.impacts},\{m.deadlocks},\{m.deadlock_ticks},\{m.deadlock_rate},\{m.recoveries},\{m.moves},\{m.shortest},\{m.traveled},\{m.efficiency},\{t.reward}"
+}
+
+///|
+/// One row per seed and algorithm, including truncated trials.
 pub fn Report::csv(self : Report) -> String raise @swarm.SimError {
-  let lines = [
-    "seed,algorithm,end,steps,tasks,completed,completion,throughput,mean_wait,waits,voluntary,attempts,conflicts,impacts,deadlocks,deadlock_ticks,deadlock_rate,recoveries,moves,shortest,traveled,efficiency,reward",
-  ]
+  let lines = [TRIAL_HEADER]
   for t in self.trials {
-    check_name(t.algorithm)
-    let m = t.metrics
-    let status = match t.end {
-      Completed => "Completed"
-      Truncated => "Truncated"
-      Running => "Running"
-    }
-    lines.push(
-      "\{t.seed},\{t.algorithm},\{status},\{m.steps},\{m.tasks},\{m.completed},\{m.completion},\{m.throughput},\{m.mean_wait},\{m.waits},\{m.voluntary},\{m.attempts},\{m.conflicts},\{m.impacts},\{m.deadlocks},\{m.deadlock_ticks},\{m.deadlock_rate},\{m.recoveries},\{m.moves},\{m.shortest},\{m.traveled},\{m.efficiency},\{t.reward}",
-    )
+    lines.push(t.csv_row())
   }
   lines.join("\n") + "\n"
 }

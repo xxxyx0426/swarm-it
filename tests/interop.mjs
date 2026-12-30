@@ -100,6 +100,35 @@ try {
   })
   console.log('Native and JS match for Q + MLP training, think introspection, 12 paired trials and every CSV column')
   rejected(['batch', '--seeds', '1,1'], /unique/)
+  const plan = json('stress-defaults')
+  assert.deepEqual(plan, js({ op: 'stress-defaults' }))
+  const stressArgs = ['stress', ...args.slice(1), '--levels', '0,50,100']
+  const sweep = json(...stressArgs)
+  const output = file('sweep.json')
+  writeFileSync(output, JSON.stringify(sweep))
+  const response = js({ op: 'stress', config: read(config('crossdock')), seeds: [3,4,5],
+    algorithms: ['independent','coordinated','q','mlp'], model: trained, net: trainedNet,
+    levels: [0,50,100], format: 'both' })
+  assert.deepEqual(sweep, response.report)
+  assert.equal(cli(...stressArgs, '--format', 'csv').replaceAll('\r\n','\n'), response.csv)
+  assert.equal(response.csv.trim().split('\n').length, 37)
+  for (const point of sweep.points) {
+    for (const group of point.aggregates) {
+      assert.equal(group.improved + group.unchanged + group.degraded, group.n)
+      assert.equal(group.unresolved, group.deadlocks - group.recoveries)
+      const selected = js({op:'replay', report:sweep, level:point.level, seed:4, algorithm:group.algorithm})
+      assert.deepEqual(selected.scenario.jobs, sweep.sources[1].scenario.jobs)
+      assert.deepEqual(selected.scenario.starts, sweep.sources[1].scenario.starts)
+      assert.deepEqual(js({op:'audit', trace:selected}), selected.records.at(-1).frame.metrics)
+    }
+  }
+  const replay = json('replay', '--report', output, '--seed', '3', '--algorithm', 'mlp', '--level', '100')
+  assert.deepEqual(replay, js({op:'replay', report:sweep, seed:3, algorithm:'mlp', level:100}))
+  sweep.points[2].trials[3].reward += 1
+  assert.throws(() => js({op:'replay', report:sweep, seed:3, algorithm:'mlp', level:100}), /does not match/)
+  rejected(['stress', '--axes', 'loss,loss'], /repeated/)
+  rejected(['stress', '--seeds', '1,1'], /unique/)
+  console.log('Native/JS stress parity: 36 trials, 12 audited selections and tamper rejection')
   rejected(['generate', '--seed', '4', '--seed', '5'], /duplicate/)
   rejected(['run', '--algorithm', 'q'], /requires/)
   rejected(['run', '--algorithm', 'mlp'], /requires/)
@@ -110,7 +139,7 @@ try {
   rejected(['run', '--config', file('malformed.json')], /JSON/)
   console.log('Invalid data, tampered rewards and accidental overwrite rejected')
 } finally {
-  for (const name of ['aisles','crossdock','passing-bay','train','模型','mlp','mlp-trace','aisles-coord','malformed']) {
+  for (const name of ['aisles','crossdock','passing-bay','train','模型','mlp','mlp-trace','aisles-coord','sweep','malformed']) {
     const path = file(name + '.json')
     if (existsSync(path)) unlinkSync(path)
   }
