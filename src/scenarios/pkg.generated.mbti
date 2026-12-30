@@ -1,0 +1,33 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-it/scenarios"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "xxxyx0426/swarm-it",
+  "xxxyx0426/swarm-it/warehouse",
+}
+
+// Values
+pub fn layout(String) -> Array[String] raise @swarm-it.SimError
+
+pub fn standard() -> Recipe
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Recipe {
+  layout : String
+  agents : Int32
+  waves : Int32
+  interval : Int32
+  faults : Int32
+  settings : @warehouse.Settings
+}
+pub fn Recipe::build(Self, Int32) -> @warehouse.Scenario raise @swarm-it.SimError
+pub fn Recipe::validate(Self) -> Unit raise @swarm-it.SimError
+
+// Type aliases
+
+// Traits
