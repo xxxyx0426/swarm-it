@@ -1,0 +1,186 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-it/warehouse"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "xxxyx0426/swarm-it",
+}
+
+// Values
+pub fn act(Move, intent? : Move) -> Action
+
+pub fn defaults() -> Settings
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Action {
+  direction : Move
+  intent : Move?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Closure {
+  cell : Pos
+  start : Int32
+  until : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Frame {
+  tick : Int32
+  robots : Array[Robot]
+  closed : Array[Pos]
+  metrics : Metrics
+  end : @swarm-it.End
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Job {
+  agent : Int32
+  release : Int32
+  pickup : Pos
+  dropoff : Pos
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Message {
+  sender : Int32
+  sent : Int32
+  position : Pos
+  target : Pos
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Metrics {
+  steps : Int32
+  tasks : Int32
+  completed : Int32
+  completion : Double
+  throughput : Double
+  mean_wait : Double
+  waits : Int32
+  voluntary : Int32
+  attempts : Int32
+  conflicts : Int32
+  impacts : Int32
+  deadlocks : Int32
+  deadlock_ticks : Int32
+  deadlock_rate : Double
+  recoveries : Int32
+  moves : Int32
+  shortest : Int32
+  traveled : Int32
+  efficiency : Double
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Move {
+  Wait
+  North
+  East
+  South
+  West
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Observation {
+  id : Int32
+  tick : Int32
+  width : Int32
+  height : Int32
+  position : Pos
+  target : Pos?
+  carrying : Bool
+  last : Outcome
+  stall : Int32
+  recovery : Bool
+  radius : Int32
+  tiles : Array[Tile]
+  messages : Array[Message]
+}
+pub fn Observation::tile(Self, Int32, Int32) -> Tile
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Outcome {
+  Moved
+  Waited
+  WallHit
+  GateHit
+  Vertex
+  Swap
+  Blocked
+}
+pub fn Outcome::rejected(Self) -> Bool
+
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Pos {
+  x : Int32
+  y : Int32
+}
+pub fn Pos::advance(Self, Move) -> Self
+pub fn Pos::distance(Self, Self) -> Int32
+pub fn Pos::inside(Self, Int32, Int32) -> Bool
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Robot {
+  position : Pos
+  job : Int32?
+  target : Pos?
+  carrying : Bool
+  last : Outcome
+  stall : Int32
+  deliveries : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Scenario {
+  rows : Array[String]
+  starts : Array[Pos]
+  jobs : Array[Job]
+  closures : Array[Closure]
+  settings : Settings
+}
+pub fn Scenario::copy(Self) -> Self
+pub fn Scenario::validate(Self) -> Unit raise @swarm-it.SimError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Settings {
+  radius : Int32
+  occlusion : Bool
+  noise : Int32
+  loss : Int32
+  delay : Int32
+  radio : Int32
+  dropout : Int32
+  deadlock : Int32
+  horizon : Int32
+}
+pub fn Settings::validate(Self) -> Unit raise @swarm-it.SimError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum Tile {
+  Unknown
+  Floor
+  Wall
+  Gate
+  Peer
+  SelfCell
+}
+
+type World
+pub fn World::environment(Self) -> @swarm-it.Environment[Observation, Action]
+pub fn World::frame(Self) -> Frame
+pub fn World::metrics(Self) -> Metrics
+pub fn World::new(Scenario, seed? : Int32) -> Self raise @swarm-it.SimError
+pub fn World::observation(Self, Int32) -> Observation raise @swarm-it.SimError
+pub fn World::observations(Self) -> Array[Observation]
+pub fn World::reset(Self, Int32) -> Array[Observation]
+pub fn World::step(Self, Array[Action]) -> @swarm-it.Transition[Observation] raise @swarm-it.SimError
+pub fn World::termination(Self) -> @swarm-it.End
+
+// Type aliases
+
+// Traits
