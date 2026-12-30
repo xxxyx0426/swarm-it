@@ -8,7 +8,7 @@ export const MODES = {
     id: 'warehouse',
     key: '1',
     label: '仓储全景',
-    title: '3D 仓库仓储',
+    title: '仓储全景',
     desc: '3D 立体货架、托盘货箱、取送货工位、动态封路与 AGV 机器人实体',
     layers: {
       racks: 'solid',
@@ -92,8 +92,8 @@ export const MODES = {
     id: 'neural',
     key: '4',
     label: '神经思考',
-    title: '神经网络思考过程',
-    desc: '分屏联动 3D 动作概率罗盘与 14→12→5 多层神经网络激活、突触权重流及决策归因',
+    title: '模型决策分析',
+    desc: '罗盘角标为 MLP 价值的展示权重 · 实际选择见下方记录',
     layers: {
       racks: 'ghost',
       crates: false,
@@ -111,8 +111,8 @@ export const MODES = {
     panel: 'neural',
     legend: [
       { color: '#ffbf36', label: '网络首选动作' },
-      { color: '#2dd4bf', label: '兴奋性突触 (+)' },
-      { color: '#fb7185', label: '抑制性突触 (−)' },
+      { color: '#2dd4bf', label: '正向信号 (+)' },
+      { color: '#fb7185', label: '负向信号 (−)' },
       { color: '#38bdf8', label: '实际记录动作' },
     ],
   },
@@ -213,7 +213,7 @@ export const TILE_LABELS = {
   '#': '立体货架 (#)',
   '!': '动态封路 (!)',
   'o': '邻近机器人 (o)',
-  '?': '盲区/丢包 (?)',
+  '?': '遮挡/丢失 (?)',
 }
 
 export const ROBOT_PALETTE = [
@@ -402,6 +402,7 @@ export function deriveTrace(trace) {
   }
 
   const trails = Array.from({ length: agentCount }, () => [])
+  const cumulative = []
   const padsByTick = []
   const events = []
 
@@ -422,6 +423,7 @@ export function deriveTrace(trace) {
   const prevClosedSet = new Set()
   for (let t = 0; t < records.length; t++) {
     const rec = records[t]
+    cumulative.push(rec.frame.robots.map((_, id) => (cumulative[t - 1]?.[id] ?? 0) + (rec.rewards[id] ?? 0)))
     const prevRec = t > 0 ? records[t - 1] : null
     const pickups = []
     const dropoffs = []
@@ -481,7 +483,7 @@ export function deriveTrace(trace) {
             agent: id,
             type: 'deadlock',
             color: '#f43f5e',
-            text: `AGV #${id} 连续停滞 ${r.stall} 步，触发死锁脱困优先级`,
+            text: `AGV #${id} 连续停滞 ${r.stall} 步，达到死锁阈值`,
           })
         } else if (pr.stall >= deadlockLimit && r.last === 'Moved') {
           events.push({
@@ -489,9 +491,9 @@ export function deriveTrace(trace) {
             agent: id,
             type: 'recovery',
             color: '#38bdf8',
-            text: `AGV #${id} 从死锁状态成功脱困移动`,
+            text: `AGV #${id} 在持续停滞后恢复移动`,
           })
-        } else if (r.last === 'Swap' || r.last === 'Vertex' || r.last === 'WallHit' || r.last === 'GateHit') {
+        } else if (REJECTED_OUTCOMES.has(r.last)) {
           events.push({
             tick: t,
             agent: id,
@@ -534,6 +536,7 @@ export function deriveTrace(trace) {
     walls,
     floors,
     trails,
+    cumulative,
     padsByTick,
     closureSpans,
     events,
@@ -604,7 +607,7 @@ export function attributeThought(thought, net, actionName = thought?.chosen) {
     contributions,
     items,
     ranked,
-    topDrivers: ranked.slice(0, 3),
+    topDrivers: ranked.filter(d => Math.abs(d.contribution) > 1e-10).slice(0, 3),
     edges1,
     edges2,
   }

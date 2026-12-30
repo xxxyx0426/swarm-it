@@ -32,3 +32,8 @@ jobs:
           npm run build:web
           node tests/oracle.mjs
           node tests/web.mjs
+      - if: matrix.target == 'js'
+        run: |
+          python3 -m pip install playwright==1.66.1
+          python3 -m playwright install --with-deps chromium
+          python3 tests/browser.py

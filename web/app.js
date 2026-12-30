@@ -16,6 +16,7 @@ import {
   validateAgents,
   validateEpisodes,
   validateSettingsInput,
+  parseIntRange,
   normalizeRecipe,
   recipeKey,
   analyzeVision,
@@ -27,13 +28,7 @@ import { createWarehouse3D } from './warehouse3d.js'
 import { createNeural3D } from './neural3d.js'
 import { icon, paintIcons } from './icons.js'
 
-function esc(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-}
+import { esc, renderDecision } from './decision.js'
 
 function downloadBlob(filename, content, mime = 'application/json;charset=utf-8') {
   const blob = new Blob([content], { type: mime })
@@ -186,6 +181,7 @@ export function createApp(workerSource) {
 
     thought: null,
     attrib: null,
+    review: null,
     lastBatch: null,
     opSeq: 0,
     thinkSeq: 0,
@@ -206,7 +202,16 @@ export function createApp(workerSource) {
     dom.busyBanner.hidden = !active
     dom.busyText.textContent = label
     dom.runStatusPill.dataset.state = active ? 'busy' : 'ready'
-    dom.retrainBtn.disabled = active
+    session.busy = active
+    const inspecting = Boolean(session.review)
+    for (const el of document.querySelectorAll('.toolbar input, .toolbar button, .toolbar select')) {
+      el.disabled = active || (inspecting && !el.dataset.policy)
+    }
+    dom.addBlockBtn.disabled = active || !POLICIES.includes(session.policy)
+    dom.undoBlockBtn.disabled = active
+    dom.batchBtn.disabled = inspecting || active
+    dom.importBtn.disabled = inspecting || active
+    $('returnFromReview').disabled = active
   }
 
   function showValidationError(fieldEl, message) {
@@ -260,12 +265,15 @@ export function createApp(workerSource) {
   })
 
   function activeNeuralNet() {
-    return session.trace?.net ?? session.training.mlp?.net ?? null
+    return session.trace?.net ?? session.review?.training?.mlp?.net ?? session.training.mlp?.net ?? null
   }
 
   function syncSettingsInputs(recipe) {
     dom.layoutSelect.value = recipe.layout
     dom.agentsInput.value = String(recipe.agents)
+    $('cfgFaults').value = String(recipe.faults)
+    $('cfgWaves').value = String(recipe.waves)
+    $('cfgInterval').value = String(recipe.interval)
     const s = recipe.settings
     dom.cfgRadius.value = String(s.radius)
     dom.cfgOcclusion.checked = Boolean(s.occlusion)
@@ -300,7 +308,7 @@ export function createApp(workerSource) {
     if (!session.derived) return
     const maxStep = Math.max(1, session.derived.totalSteps)
     dom.timelineRange.max = String(session.derived.totalSteps)
-    dom.faultMarkers.innerHTML = session.derived.closureSpans
+    dom.faultMarkers.innerHTML = session.derived.closureSpans.filter(s => s.start < maxStep)
       .map(span => {
         const left = Math.max(0, Math.min(100, (span.start / maxStep) * 100))
         const width = Math.max(1.2, Math.min(100 - left, ((span.until - span.start) / maxStep) * 100))
@@ -367,6 +375,7 @@ export function createApp(workerSource) {
     const sel = session.selected
     const robot = rec.frame.robots[sel]
 
+    $('decisionDetail').innerHTML = renderDecision(session)
     dom.activePolicyPill.textContent = POLICY_LABELS[session.trace.algorithm] || session.trace.algorithm
 
     const completionPct = (m.completion * 100).toFixed(0)
@@ -375,7 +384,7 @@ export function createApp(workerSource) {
       `<div class="kpi-item"><span>任务完成进度</span><strong>${completionPct}%</strong><small>${m.completed}/${m.tasks} 单</small></div>`,
       `<div class="kpi-item"><span>百步吞吐率</span><strong>${m.throughput.toFixed(1)}</strong><small>单/百步</small></div>`,
       `<div class="kpi-item"><span>冲突与撞击</span><strong>${m.attempts}</strong><small>冲突 ${m.conflicts} · 受阻 ${m.impacts}</small></div>`,
-      `<div class="kpi-item"><span>路径效率 / 均等</span><strong>${effPct}</strong><small>等待 ${m.mean_wait.toFixed(1)} 步</small></div>`,
+      `<div class="kpi-item"><span>已交付路径效率</span><strong>${effPct}</strong><small>等待 ${m.mean_wait.toFixed(1)} 步</small></div>`,
     ].join('')
 
     // Mode 1: Warehouse single-robot & facility status
@@ -383,13 +392,13 @@ export function createApp(workerSource) {
       const job = robot.job != null ? session.trace.scenario.jobs[robot.job] : null
       const dutyText = robot.carrying ? '载货送达中' : robot.target ? '空载前往取货' : '空闲待命'
       dom.warehouseDutyTag.textContent = `AGV #${sel} · ${dutyText}`
-      const returnVal = (session.trace.returns?.[sel] ?? 0).toFixed(2)
+      const returnVal = session.derived.cumulative[tick][sel].toFixed(2)
       const stepReward = tick > 0 ? (rec.rewards?.[sel] ?? 0).toFixed(2) : '0.00'
       dom.warehouseDetails.innerHTML = [
         ['当前网格坐标', `(${robot.position.x}, ${robot.position.y})`],
         ['当前导航目标', robot.target ? `(${robot.target.x}, ${robot.target.y})` : '无待办目标'],
         ['关联工单编号', job ? `#${robot.job} (${job.pickup.x},${job.pickup.y}) → (${job.dropoff.x},${job.dropoff.y})` : '—'],
-        ['上一步执行结果', OUTCOME_LABELS[robot.last] || robot.last],
+        ['上一步执行结果', tick ? OUTCOME_LABELS[robot.last] || robot.last : '初始状态'],
         ['已完成配送单数', `${robot.deliveries} 单 (停滞 ${robot.stall} 步)`],
         ['单步奖励 / 累计回报', `${stepReward} / ${returnVal}`],
         ['当前生效封路格', rec.frame.closed.length > 0 ? rec.frame.closed.map(c => `(${c.x},${c.y})`).join(' ') : '无封路'],
@@ -405,8 +414,9 @@ export function createApp(workerSource) {
           const act = nextRec?.actions?.[id]
           const dirLabel = act ? ACTION_SHORT_LABELS[act.direction] || act.direction : '终态'
           const intentLabel = act?.intent ? ACTION_SHORT_LABELS[act.intent] || act.intent : '—'
-          const rejected = REJECTED_OUTCOMES.has(r.last)
-          const pillCls = rejected ? 'warn' : r.last === 'Waited' ? 'wait' : ''
+          const result = nextRec?.frame.robots[id].last
+          const rejected = REJECTED_OUTCOMES.has(result)
+          const pillCls = rejected ? 'warn' : result === 'Waited' ? 'wait' : ''
           const goalStr = r.target ? `→(${r.target.x},${r.target.y})` : '→待命'
           return (
             `<tr data-pick-robot="${id}" class="${id === sel ? 'is-selected' : ''}">` +
@@ -414,7 +424,7 @@ export function createApp(workerSource) {
             `<td>(${r.position.x},${r.position.y})${goalStr}</td>` +
             `<td>${esc(dirLabel)}</td>` +
             `<td>${esc(intentLabel)}</td>` +
-            `<td><span class="outcome-pill ${pillCls}">${esc(OUTCOME_LABELS[r.last] || r.last)}</span></td>` +
+            `<td><span class="outcome-pill ${pillCls}">${esc(OUTCOME_LABELS[result] || '—')}</span></td>` +
             `</tr>`
           )
         })
@@ -427,7 +437,7 @@ export function createApp(workerSource) {
       dom.visionRadiusTag.textContent = `AGV #${sel} · ${vis.side}×${vis.side} 视野 (R=${vis.radius})`
       dom.visionStats.innerHTML = [
         `<div class="stat-chip">可见网格<b>${vis.visibleCount}</b></div>`,
-        `<div class="stat-chip">盲区/丢包 (?)<b>${vis.unknownCount}</b></div>`,
+        `<div class="stat-chip">遮挡/丢失 (?)<b>${vis.unknownCount}</b></div>`,
         `<div class="stat-chip ${vis.noisyCount > 0 ? 'alert' : ''}">噪声失真格<b>${vis.noisyCount}</b></div>`,
       ].join('')
       drawVision2DCanvas(dom.vision2dCanvas, vis, robotColor(sel))
@@ -440,15 +450,15 @@ export function createApp(workerSource) {
         dom.radioList.innerHTML = msgs
           .map(msg => {
             const age = tick - msg.sent
-            return `<li><b>AGV #${msg.sender}</b> 位于 (${msg.position.x},${msg.position.y}) → 预约 (${msg.target.x},${msg.target.y}) <span class="muted-note">[延迟 ${age} 步]</span></li>`
+            return `<li><b>AGV #${msg.sender}</b> 发送于 (${msg.position.x},${msg.position.y}) → 预约 (${msg.target.x},${msg.target.y}) <span class="muted-note">[消息年龄 ${age} 步]</span></li>`
           })
           .join('')
       }
     }
 
-    // Chronological events list up to current tick (or full episode context)
-    const nearbyEvents = session.derived.events.filter(ev => ev.tick <= tick + 6).slice(-24).reverse()
-    dom.eventCountNote.textContent = `共 ${session.derived.events.length} 条事件`
+    const pastEvents = session.derived.events.filter(ev => ev.tick <= tick)
+    const nearbyEvents = pastEvents.slice(-24).reverse()
+    dom.eventCountNote.textContent = `截至 T${tick} 共 ${pastEvents.length} 条`
     if (nearbyEvents.length === 0) {
       dom.eventList.innerHTML = '<li class="muted-note">当前尚无冲突、封路或送达事件</li>'
     } else {
@@ -521,33 +531,42 @@ export function createApp(workerSource) {
     }
   }
 
-  function renderNeuralInspector() {
-    const thought = session.thought
-    const attrib = session.attrib
+  function renderNeuralInspector(error = '') {
+    const { thought, attrib, trace, tick, selected } = session
+    const after = trace.records[tick + 1]
+    const idle = !trace.records[tick].frame.robots[selected].target
+    const isLiveMlp = trace.algorithm === 'mlp'
+    const policy = POLICY_LABELS[trace.algorithm] || trace.algorithm
+    const note = !after ? '已到终态 · 没有下一次决策'
+      : idle ? '当前没有任务 · 按规则等待，无模型决策'
+      : error || '正在读取本步模型输出…'
+    $('neuralMount').classList.toggle('is-empty', !thought)
+    $('neuralMount').dataset.note = !thought ? note : ''
+    dom.neuralModeBadge.textContent = isLiveMlp ? '轨迹内置 MLP · 前向重算' : `${policy}轨迹 · MLP 仅作参考`
+    dom.neuralModeBadge.classList.toggle('probe', !isLiveMlp)
+    const actual = after?.actions[selected]
+    const outcome = after?.frame.robots[selected].last
+    const action = actual ? ACTION_LABELS[actual.direction] : '—'
+    const result = after ? OUTCOME_LABELS[outcome] : '—'
+    const explanation = isLiveMlp
+      ? '记录策略取最大 Q 值。'
+      : trace.algorithm === 'q' ? '实际选择依据表 Q。MLP 仅用相同观测做对照。'
+        : '记录策略没有输出 Q 值。MLP 仅用相同观测做对照。'
+    $('explainMethod').textContent = explanation + '罗盘与百分比展示 MLP 的缩放 Softmax 权重，不代表采样概率或置信度。梯度 × 输入反映局部敏感度，不能推断因果。'
+    const modelBox = thought
+      ? `<span>${isLiveMlp ? 'MLP 选择' : '参考 MLP 首选'}</span><strong>${esc(ACTION_LABELS[thought.chosen])}</strong><small>Q ${thought.q_values[ACTION_ORDER.indexOf(thought.chosen)].toFixed(3)}</small>`
+      : `<span>模型状态</span><strong>${esc(!after ? '终态' : idle ? '未调用' : error ? '不可用' : '计算中')}</strong>`
+    dom.decisionStrip.innerHTML = [
+      `<div class="decision-box">${modelBox}</div>`,
+      `<div class="decision-box"><span>AGV #${selected} · T${tick} 实际动作</span><strong>${esc(action)}</strong></div>`,
+      `<div class="decision-box"><span>${after ? 'T' + (tick + 1) + ' 执行结果' : '回合结束'}</span><strong>${esc(result)}</strong></div>`,
+    ].join('')
     if (!thought || !attrib) {
-      dom.decisionStrip.innerHTML = '<div class="decision-box"><span>状态</span><strong>正在计算前向传播…</strong></div>'
+      dom.attribList.textContent = '—'
+      dom.actionBars.textContent = note
+      dom.tabularStateNote.textContent = ''
       return
     }
-
-    const isLiveMlp = thought.algorithm === 'mlp'
-    dom.neuralModeBadge.textContent = isLiveMlp
-      ? '神经网络实时决策'
-      : `反事实神经探针 · 对比${POLICY_LABELS[thought.algorithm] || thought.algorithm}`
-    dom.neuralModeBadge.classList.toggle('probe', !isLiveMlp)
-
-    const chosenIdx = Math.max(0, ACTION_ORDER.indexOf(thought.chosen))
-    const chosenProb = ((thought.probs[chosenIdx] || 0) * 100).toFixed(1)
-    const recordedLabel =
-      thought.recorded != null ? ACTION_LABELS[thought.recorded] || thought.recorded : '回合终点'
-    const intentLabel =
-      thought.intent != null ? ` (意图 ${ACTION_LABELS[thought.intent] || thought.intent})` : ''
-    const targetStatus = thought.has_target ? '持有导航目标' : '无待办任务 · 默认等待'
-
-    dom.decisionStrip.innerHTML = [
-      `<div class="decision-box"><span>网络首选动作</span><strong>${esc(ACTION_LABELS[thought.chosen])}</strong><small>${chosenProb}%</small></div>`,
-      `<div class="decision-box"><span>轨迹实际动作</span><strong>${esc(recordedLabel)}</strong><small>${esc(intentLabel)}</small></div>`,
-      `<div class="decision-box"><span>AGV #${thought.agent} 任务态</span><strong>${esc(targetStatus)}</strong></div>`,
-    ].join('')
 
     // Top-3 Gradient × Input Attributions
     const maxAbs = Math.max(0.05, ...attrib.topDrivers.map(d => Math.abs(d.contribution)))
@@ -567,11 +586,11 @@ export function createApp(workerSource) {
       })
       .join('')
 
-    // 5 Action Q-values & Softmax Probabilities (+ Tabular Q comparison when viewing a `q` trace!)
-    const hasTabular = Array.isArray(thought.tabular_q) && thought.tabular_q.length === 5
+    if (!attrib.topDrivers.length) dom.attribList.textContent = '各项均为零'
+    const hasTabular = trace.algorithm === 'q' && Array.isArray(thought.tabular_q)
     dom.tabularStateNote.textContent = hasTabular
-      ? `含 Q 表状态 #${thought.tabular_state ?? '—'} 对比`
-      : 'Softmax 策略分布'
+      ? `实际表 Q · 状态 #${thought.tabular_state}`
+      : isLiveMlp ? 'MLP 输出' : 'MLP 参考值'
 
     dom.actionBars.innerHTML = ACTION_ORDER.map((act, idx) => {
       const prob = (thought.probs[idx] || 0) * 100
@@ -579,18 +598,23 @@ export function createApp(workerSource) {
       const isChosen = thought.chosen === act
       const isRecorded = thought.recorded === act
       const tabText = hasTabular ? ` · 表Q ${thought.tabular_q[idx].toFixed(2)}` : ''
-      const badge = isChosen ? ' ★' : isRecorded ? ' · 实' : ''
+      const badge = (isChosen ? ' ★' : '') + (isRecorded ? ' 实' : '')
       return (
         `<div class="action-row${isChosen ? ' is-chosen' : ''}${isRecorded ? ' is-recorded' : ''}">` +
         `<span class="action-name">${esc(ACTION_LABELS[act])}${badge}</span>` +
-        `<div class="prob-track"><div class="prob-fill" style="width:${Math.max(2, prob).toFixed(1)}%"></div></div>` +
-        `<span class="action-metrics">${prob.toFixed(1)}% · Q ${qVal >= 0 ? '+' : ''}${qVal.toFixed(2)}${tabText}</span>` +
+        `<div class="prob-track"><div class="prob-fill" style="width:${prob.toFixed(2)}%"></div></div>` +
+        `<span class="action-metrics">${prob.toFixed(1)}% · MLP ${qVal >= 0 ? '+' : ''}${qVal.toFixed(2)}${tabText}</span>` +
         `</div>`
       )
     }).join('')
   }
 
   function renderTrainingCurve() {
+    if (session.review) {
+      dom.trainStatsNote.textContent = '回放模式'
+      dom.trainingCurveWrap.textContent = '轨迹未包含训练曲线'
+      return
+    }
     const mlpCurve = session.training.mlp?.curve || []
     const qCurve = session.training.q?.curve || []
     if (mlpCurve.length === 0) {
@@ -599,7 +623,7 @@ export function createApp(workerSource) {
     }
     const lastPt = mlpCurve[mlpCurve.length - 1]
     const updates = session.training.mlp?.net?.updates ?? 0
-    dom.trainStatsNote.textContent = `MLP ${mlpCurve.length} 回合 · ${updates} 次梯度更新 · 末轮完成率 ${(lastPt.completion * 100).toFixed(0)}%`
+    dom.trainStatsNote.textContent = `绿 MLP · 灰 Q 表 · ${mlpCurve.length} 回合 · ${updates} 次梯度更新 · 末轮完成率 ${(lastPt.completion * 100).toFixed(0)}%`
 
     const W = 380
     const H = 58
@@ -619,7 +643,7 @@ export function createApp(workerSource) {
     const qPath = toPath(qCurve, p => p.completion, 0, 1)
 
     dom.trainingCurveWrap.innerHTML =
-      `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="MLP 与 Q 表训练完成率收敛曲线">` +
+      `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="MLP 与 Q 表各训练回合完成率">` +
       `<line x1="0" y1="${H - 4}" x2="${W}" y2="${H - 4}" stroke="#d8e2e5" stroke-width="1"/>` +
       `<line x1="0" y1="4" x2="${W}" y2="4" stroke="#e6eef0" stroke-dasharray="3 3" stroke-width="1"/>` +
       (qPath ? `<path d="${qPath}" fill="none" stroke="#94a3b8" stroke-width="1.6" opacity="0.75"/>` : '') +
@@ -628,36 +652,30 @@ export function createApp(workerSource) {
   }
 
   async function syncNeuralThought() {
-    if (!session.trace || !session.derived) return
+    const seq = ++session.thinkSeq
+    const { trace, tick, selected: agent, mode } = session
     const net = activeNeuralNet()
-    if (!net) return
-
-    const tick = Math.max(0, Math.min(session.tick, session.derived.totalSteps))
-    const agent = session.selected
-    const cached = engine.peekThought(tick, agent, net)
-
-    if (cached) {
-      session.thought = cached
-      session.attrib = attributeThought(cached, net)
-      warehouse3d.setState({ thought: cached })
-      neural3d.update(cached, session.attrib, net)
-      if (session.mode === 'neural') renderNeuralInspector()
-      engine.prefetchThoughts(tick, session.derived.totalSteps, agent, net, 4)
+    session.thought = null
+    session.attrib = null
+    if (!trace || mode !== 'neural') return
+    if (!trace.records[tick + 1] || !trace.records[tick].frame.robots[agent].target || !net) {
+      renderNeuralInspector(net ? '' : '没有可供分析的模型')
       return
     }
-
-    const seq = ++session.thinkSeq
     try {
-      const thought = await engine.think(tick, agent, net)
-      if (seq !== session.thinkSeq) return
+      const cached = engine.peekThought(tick, agent, net)
+      if (!cached) renderNeuralInspector()
+      const thought = cached ?? await engine.think(tick, agent, net)
+      if (seq !== session.thinkSeq || trace !== session.trace) return
+      if (thought.tick !== tick || thought.agent !== agent) throw new Error('轨迹时间步或智能体不匹配')
       session.thought = thought
       session.attrib = attributeThought(thought, net)
       warehouse3d.setState({ thought })
       neural3d.update(thought, session.attrib, net)
-      if (session.mode === 'neural') renderNeuralInspector()
-      engine.prefetchThoughts(tick, session.derived.totalSteps, agent, net, 4)
+      renderNeuralInspector()
+      if (session.playing) engine.prefetchThoughts(tick, session.derived.totalSteps - 1, agent, net, 2)
     } catch (err) {
-      dom.engineStatusText.textContent = `神经前向传播失败: ${err.message}`
+      if (seq === session.thinkSeq) renderNeuralInspector(`无法计算前向输出 · ${err.message}`)
     }
   }
 
@@ -669,7 +687,7 @@ export function createApp(workerSource) {
       tick: session.tick,
       phase: session.phase,
       selected: session.selected,
-      thought: session.thought,
+      thought: null,
     })
     syncNeuralThought()
   }
@@ -731,54 +749,124 @@ export function createApp(workerSource) {
     renderTrainingCurve()
   }
 
+  function presentTrace(trace, resetCamera, tick = 0) {
+    session.trace = trace
+    session.policy = trace.algorithm
+    session.seed = trace.seed
+    session.derived = deriveTrace(trace)
+    session.tick = Math.min(tick, session.derived.totalSteps)
+    session.phase = 0
+    session.thought = null
+    for (const b of dom.policySwitch.querySelectorAll('[data-policy]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.policy === trace.algorithm))
+    }
+    dom.seedInput.value = String(trace.seed)
+    dom.agentsInput.value = String(trace.scenario.starts.length)
+    rebuildAgentSelectors()
+    renderFaultTimeline()
+    warehouse3d.setTrace(trace, session.derived, resetCamera)
+    renderModeChrome()
+    refreshAllViews()
+  }
+
   async function executeSimulation({ retrain = false, keepClosures = false, keepTick = false } = {}) {
     const seq = ++session.opSeq
     setPlaying(false)
     try {
-      await ensureTrained(session.recipe, session.episodes, retrain)
+      if (!session.review) await ensureTrained(session.recipe, session.episodes, retrain)
       if (seq !== session.opSeq) return
-
       setBusy(true, `MoonBit 正在运行 ${POLICY_LABELS[session.policy]} 仿真…`)
-      let configToRun = session.recipe
-      if (keepClosures && session.baseScenario && session.addedClosures.length > 0) {
-        configToRun = {
-          ...session.baseScenario,
-          closures: [...session.baseScenario.closures, ...session.addedClosures],
-        }
-      } else {
-        session.addedClosures = []
-        session.baseScenario = null
-      }
-
+      const useBase = session.review || (keepClosures && session.baseScenario)
+      const additions = keepClosures ? session.addedClosures : []
+      const config = useBase ? {
+        ...session.baseScenario,
+        closures: [...session.baseScenario.closures, ...additions],
+      } : session.recipe
       const t0 = performance.now()
-      const trace = await engine.run(configToRun, session.seed, session.policy, session.training)
+      const trace = await engine.run(config, session.seed, session.policy, session.review?.training ?? session.training)
       if (seq !== session.opSeq) return
       const dt = (performance.now() - t0).toFixed(1)
-
-      if (!keepClosures) {
-        session.baseScenario = trace.scenario
-      }
-      session.trace = trace
-      session.derived = deriveTrace(trace)
-      session.tick = keepTick ? Math.min(session.tick, session.derived.totalSteps) : 0
-      session.phase = 0
-      session.thought = null
-
-      rebuildAgentSelectors()
-      renderFaultTimeline()
-      warehouse3d.setTrace(trace, session.derived, !keepClosures)
-      renderModeChrome()
-      refreshAllViews()
+      if (!useBase) session.baseScenario = trace.scenario
+      session.addedClosures = additions
+      presentTrace(trace, !keepClosures, keepTick ? session.tick : 0)
       dom.engineStatusText.textContent = `${POLICY_LABELS[trace.algorithm]} · ${session.derived.totalSteps} 步仿真完成 (${dt} ms)`
+      if (session.review) $('reviewTitle').textContent = '复盘场景 · 当前为重新运行的分支'
+      return true
     } catch (err) {
-      showToast(`仿真失败: ${err.message}`, true)
+      if (session.trace) {
+        session.policy = session.trace.algorithm
+        session.seed = session.trace.seed
+        dom.seedInput.value = String(session.seed)
+        for (const b of dom.policySwitch.querySelectorAll('[data-policy]')) {
+          b.setAttribute('aria-pressed', String(b.dataset.policy === session.policy))
+        }
+      }
+      showToast(`仿真失败 · ${err.message}`, true)
+      return false
     } finally {
       if (seq === session.opSeq) setBusy(false)
     }
   }
 
+  async function enterReview(trace, { title, tick = 0, agent = 0, mode, training, onReturn } = {}) {
+    const builtIn = POLICIES.includes(trace.algorithm)
+    await engine.verify(trace, builtIn)
+    session.review = {
+      original: {
+        trace: session.trace, tick: session.tick, selected: session.selected,
+        mode: session.mode, baseScenario: session.baseScenario, addedClosures: session.addedClosures,
+      },
+      training: training ?? {
+        q: trace.model ? { model: trace.model } : session.training.q,
+        mlp: trace.net ? { net: trace.net } : session.training.mlp,
+      },
+      onReturn,
+    }
+    session.selected = agent
+    session.mode = mode || session.mode
+    session.addedClosures = []
+    session.baseScenario = trace.scenario
+    session.blockMode = false
+    dom.addBlockBtn.setAttribute('aria-pressed', 'false')
+    dom.blockHint.hidden = true
+    warehouse3d.setBlockMode(false)
+    dom.settingsPopover.hidden = true
+    dom.settingsBtn.setAttribute('aria-expanded', 'false')
+    const s = trace.scenario.settings
+    const n = trace.scenario.jobs.length
+    dom.layoutSelect.add(new Option('复盘场景', 'review'))
+    dom.layoutSelect.value = 'review'
+    $('reviewTitle').textContent = title || (builtIn ? '导入复盘 · 策略与轨迹校验通过' : '自定义轨迹 · 仅校验动作与环境演化')
+    $('reviewHint').textContent = `${n} 单 · 噪声 ${s.noise}% · 丢失 ${s.loss}% · 附加延迟 ${s.delay} 步 · 丢包 ${s.dropout}% · 封路 ${trace.scenario.closures.length} 次。${training ? '沿用评测权重。' : '未随轨迹提供的模型使用当前本地权重。'}`
+    $('reviewBanner').hidden = false
+    presentTrace(trace, true, tick)
+    dom.engineStatusText.textContent = `已校验 ${session.derived.totalSteps} 步轨迹`
+  }
+
+  $('returnFromReview').addEventListener('click', async () => {
+    if (!session.review) return
+    setPlaying(false)
+    const { original, onReturn } = session.review
+    setBusy(true, '正在还原原始实验…')
+    try {
+      await engine.verify(original.trace, true)
+      session.review = null
+      Object.assign(session, original)
+      dom.layoutSelect.querySelector('option[value="review"]')?.remove()
+      syncSettingsInputs(session.recipe)
+      $('reviewBanner').hidden = true
+      presentTrace(original.trace, true, original.tick)
+      dom.engineStatusText.textContent = '已恢复原实验'
+      onReturn?.()
+    } catch (err) {
+      showToast(err.message, true)
+    } finally {
+      setBusy(false)
+    }
+  })
+
   async function injectTemporaryClosure(x, y) {
-    if (!session.trace || !session.derived) return
+    if (session.busy || !session.trace || !session.derived || !POLICIES.includes(session.policy)) return
     const base = session.baseScenario || session.trace.scenario
     const horizon = base.settings.horizon
     const start = Math.max(0, Math.min(session.tick, horizon - 1))
@@ -789,8 +877,11 @@ export function createApp(workerSource) {
     dom.addBlockBtn.setAttribute('aria-pressed', 'false')
     dom.blockHint.hidden = true
     warehouse3d.setBlockMode(false)
-    showToast(`已在 (${x}, ${y}) 注入 T=${start}..${until} 临时封路`)
-    await executeSimulation({ keepClosures: true, keepTick: true })
+    if (await executeSimulation({ keepClosures: true, keepTick: true })) {
+      showToast(`已在 (${x}, ${y}) 注入 T${start} 至 T${until - 1} 封路`)
+    } else {
+      session.addedClosures.pop()
+    }
   }
 
   // Event bindings
@@ -916,8 +1007,26 @@ export function createApp(workerSource) {
       dom.settingsError.hidden = false
       return
     }
+    const workload = {}
+    for (const [key, id, min, max, label] of [
+      ['waves', 'cfgWaves', 1, 16, '波次'], ['interval', 'cfgInterval', 0, 4096, '间隔'],
+      ['faults', 'cfgFaults', 0, 12, '封路数'],
+    ]) {
+      const value = parseIntRange($(id).value, min, max, label)
+      if (!value.ok) {
+        dom.settingsError.textContent = value.error
+        dom.settingsError.hidden = false
+        return
+      }
+      workload[key] = value.value
+    }
+    if ((workload.waves - 1) * workload.interval >= parsed.value.horizon) {
+      dom.settingsError.textContent = '最后一波任务必须在步数上限之前释放，请调整波次或间隔'
+      dom.settingsError.hidden = false
+      return
+    }
     dom.settingsError.hidden = true
-    session.recipe = normalizeRecipe(session.recipe, { settings: parsed.value })
+    session.recipe = normalizeRecipe(session.recipe, { settings: parsed.value, ...workload })
     dom.settingsPopover.hidden = true
     dom.settingsBtn.setAttribute('aria-expanded', 'false')
     executeSimulation()
@@ -930,10 +1039,10 @@ export function createApp(workerSource) {
     dom.blockHint.hidden = !session.blockMode
     warehouse3d.setBlockMode(session.blockMode)
   })
-  dom.undoBlockBtn.addEventListener('click', () => {
+  dom.undoBlockBtn.addEventListener('click', async () => {
     if (session.addedClosures.length === 0) return
-    session.addedClosures.pop()
-    executeSimulation({ keepClosures: session.addedClosures.length > 0, keepTick: true })
+    const undone = session.addedClosures.pop()
+    if (!await executeSimulation({ keepClosures: true, keepTick: true })) session.addedClosures.push(undone)
   })
   dom.expandStageBtn.addEventListener('click', () => {
     const full = dom.stageCard.classList.toggle('fullscreen')
@@ -957,7 +1066,7 @@ export function createApp(workerSource) {
   dom.playBtn.addEventListener('click', () => {
     if (!session.derived) return
     if (!session.playing && session.tick >= session.derived.totalSteps) {
-      session.tick = 0
+      seekTick(0)
     }
     setPlaying(!session.playing)
   })
@@ -1014,42 +1123,10 @@ export function createApp(workerSource) {
     setPlaying(false)
     setBusy(true, 'MoonBit 正在确定性重放并校验导入轨迹…')
     try {
-      const text = await file.text()
-      const candidate = JSON.parse(text)
-      await engine.verify(candidate)
-
-      session.trace = candidate
-      session.derived = deriveTrace(candidate)
-      session.baseScenario = candidate.scenario
-      session.addedClosures = []
-      session.seed = candidate.seed
-      session.policy = candidate.algorithm
-      if (candidate.model) {
-        session.training = {
-          ...session.training,
-          q: { model: candidate.model, curve: session.training.q?.curve || [] },
-        }
-      }
-      if (candidate.net) {
-        session.training = {
-          ...session.training,
-          mlp: { net: candidate.net, curve: session.training.mlp?.curve || [] },
-        }
-      }
-      session.tick = 0
-      session.phase = 0
-      session.selected = 0
-
-      dom.seedInput.value = String(candidate.seed)
-      for (const b of dom.policySwitch.querySelectorAll('[data-policy]')) {
-        b.setAttribute('aria-pressed', String(b.dataset.policy === candidate.algorithm))
-      }
-
-      rebuildAgentSelectors()
-      renderFaultTimeline()
-      warehouse3d.setTrace(candidate, session.derived, true)
-      refreshAllViews()
-      showToast(`轨迹校验通过 (${POLICY_LABELS[candidate.algorithm] || candidate.algorithm} · ${session.derived.totalSteps} 步)`)
+      if (file.size > 128 * 1024 * 1024) throw new Error('文件超过 128 MiB')
+      const candidate = JSON.parse(await file.text())
+      await enterReview(candidate)
+      showToast('轨迹校验通过')
     } catch (err) {
       showToast(`导入轨迹校验失败: ${err.message}`, true)
     } finally {
@@ -1068,9 +1145,8 @@ export function createApp(workerSource) {
   dom.batchForm.addEventListener('submit', async e => {
     e.preventDefault()
     const seedRes = validateSeed(dom.batchSeedStart.value)
-    const countRes = validateAgents(dom.batchCount.value)
     const countNum = Number(dom.batchCount.value)
-    if (!seedRes.ok || !Number.isInteger(countNum) || countNum < 1 || countNum > 50) {
+    if (!seedRes.ok || !Number.isInteger(countNum) || countNum < 1 || countNum > 50 || seedRes.value + countNum - 1 > 2147483647) {
       showToast('请输入合法的起始种子与 1–50 的配对组数', true)
       return
     }
@@ -1138,7 +1214,7 @@ export function createApp(workerSource) {
       if (e.key === 'Escape') document.activeElement.blur()
       return
     }
-    if (dom.batchDialog.open) return
+    if (dom.batchDialog.open || session.busy || document.querySelector('dialog[open]')) return
 
     if (e.key >= '1' && e.key <= '4') {
       e.preventDefault()

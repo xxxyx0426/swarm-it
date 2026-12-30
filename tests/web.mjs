@@ -7,6 +7,7 @@ import { build, root } from '../tools/moon.mjs'
 import { buildWeb } from '../tools/build-web.mjs'
 import { POLICIES, requests, createCore } from '../web/protocol.js'
 import { createEngineClient } from '../web/engine.js'
+import { decisionAt } from '../web/decision.js'
 import {
   MODE_ORDER,
   MODES,
@@ -144,6 +145,18 @@ for (const policy of POLICIES) {
   assert.equal(derived.agentCount, 8)
   assert.equal(derived.trails.length, 8)
   assert.equal(derived.padsByTick.length, runRes.value.records.length)
+  assert.deepEqual(derived.cumulative[0], Array(derived.agentCount).fill(0))
+  assert.deepEqual(derived.cumulative.at(-1), runRes.value.returns)
+  for (const [tick, record] of runRes.value.records.entries()) {
+    const agent = tick % derived.agentCount
+    const packet = decisionAt(runRes.value, tick, agent)
+    assert.deepEqual(packet.vision.messages, record.views[agent].messages)
+    assert.equal(packet.vision.cells.map(c => c.perceived).join(''), record.views[agent].tiles)
+    const next = runRes.value.records[tick + 1]
+    assert.deepEqual(packet.action, next?.actions[agent] ?? null)
+    assert.deepEqual(packet.after, next?.frame.robots[agent] ?? null)
+    assert.equal(packet.reward, next?.rewards[agent] ?? null)
+  }
 
   // With zero sensor noise on default recipe, vision analyzer must report 0 noisy cells
   const vis0 = analyzeVision(runRes.value, 1, 0)

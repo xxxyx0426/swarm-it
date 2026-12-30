@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f1b24">
-  <title>Swarm it! · 3D 多智能体仓储与神经网络可视化实验台</title>
+  <title>Swarm it! · 多智能体协作鲁棒性评测与决策分析</title>
   <style>/* STYLE */</style>
 </head>
 <body>
@@ -18,7 +18,7 @@
         </svg>
         <div class="brand-text">
           <span class="brand-name">Swarm it<b>!</b></span>
-          <small>MoonBit 3D 智能仓储实验室</small>
+          <small>MoonBit 协作鲁棒性实验室</small>
         </div>
       </div>
 
@@ -91,11 +91,14 @@
             <label><span>视野半径 (0–8)</span><input type="number" id="cfgRadius" min="0" max="8" value="3"></label>
             <label class="toggle-row"><span>货架视线遮挡</span><input type="checkbox" id="cfgOcclusion" checked></label>
             <label><span>传感器噪声 % (0–100)</span><input type="number" id="cfgNoise" min="0" max="100" value="0"></label>
-            <label><span>感知丢包率 % (0–100)</span><input type="number" id="cfgLoss" min="0" max="100" value="0"></label>
+            <label><span>感知丢失率 % (0–100)</span><input type="number" id="cfgLoss" min="0" max="100" value="0"></label>
             <label><span>无线电范围 (0–128)</span><input type="number" id="cfgRadio" min="0" max="128" value="5"></label>
-            <label><span>无线电延迟步 (0–32)</span><input type="number" id="cfgDelay" min="0" max="32" value="0"></label>
+            <label><span>附加延迟步 (0–32)</span><input type="number" id="cfgDelay" min="0" max="32" value="0"></label>
             <label><span>无线电丢包 % (0–100)</span><input type="number" id="cfgDropout" min="0" max="100" value="0"></label>
             <label><span>死锁判定步 (2–4096)</span><input type="number" id="cfgDeadlock" min="2" max="4096" value="6"></label>
+            <label><span>动态封路数 (0–12)</span><input type="number" id="cfgFaults" min="0" max="12"></label>
+            <label><span>任务波次 (1–16)</span><input type="number" id="cfgWaves" min="1" max="16"></label>
+            <label><span>波次间隔步 (0–4096)</span><input type="number" id="cfgInterval" min="0" max="4096"></label>
             <label><span>最大步数上限 (1–4096)</span><input type="number" id="cfgHorizon" min="1" max="4096" value="120"></label>
           </div>
           <p class="field-error" id="settingsError" hidden></p>
@@ -126,13 +129,18 @@
 
     <div class="validation-banner" id="validationBanner" role="alert" hidden></div>
 
+    <div id="reviewBanner" hidden>
+      <div><b id="reviewTitle"></b><span id="reviewHint"></span></div>
+      <button class="btn-outline" type="button" id="returnFromReview">返回原实验</button>
+    </div>
     <section class="workspace" id="workspace" data-panel="inspector">
+      <div class="stage-column">
       <article class="stage-card" id="stageCard">
         <div class="stage-viewport" id="stageViewport">
           <div class="stage-hud-top">
             <div class="hud-pill status-pill" id="runStatusPill" data-state="ready">
               <span class="lamp"></span>
-              <strong id="modeTitleHud">3D 仓库仓储</strong>
+              <strong id="modeTitleHud">仓储全景</strong>
               <span class="hud-sep"></span>
               <span id="mapMetaHud">21×13 · 8 台 AGV</span>
             </div>
@@ -205,6 +213,8 @@
           <span class="end-badge" id="endBadge" data-end="Running">运行中</span>
         </div>
       </article>
+      <section class="card step-card" id="decisionDetail" aria-label="单步决策复盘"></section>
+      </div>
 
       <aside class="side-column" id="sideColumn">
         <div class="card agent-picker-card">
@@ -250,9 +260,9 @@
                   <tr>
                     <th>AGV</th>
                     <th>坐标→目标</th>
-                    <th>下一步</th>
+                    <th>动作 t</th>
                     <th>广播意图</th>
-                    <th>执行结果</th>
+                    <th>结果 t+1</th>
                   </tr>
                 </thead>
                 <tbody id="fleetPathsBody"></tbody>
@@ -273,7 +283,7 @@
                 <div><s style="--c:#3b82f6"></s>感知货架 (<code>#</code>)</div>
                 <div><s style="--c:#f43f5e"></s>动态封路 (<code>!</code>)</div>
                 <div><s style="--c:#38bdf8"></s>邻近机器人 (<code>o</code>)</div>
-                <div><s style="--c:#1e293b"></s>遮挡/丢包 (<code>?</code>)</div>
+                <div><s style="--c:#1e293b"></s>遮挡/丢失 (<code>?</code>)</div>
                 <div><s class="noise-swatch"></s>传感器噪声失真</div>
               </div>
             </div>
@@ -297,11 +307,11 @@
           <section class="card neural-stage-card">
             <div class="card-head">
               <div>
-                <h2>14 → 12 → 5 神经网络思考拓扑</h2>
+                <h2>14 → 12 → 5 网络前向计算</h2>
                 <p class="muted-note">拖拽旋转 3D 网络 · 悬停神经元查看激活与突触流</p>
               </div>
               <div class="neural-head-right">
-                <span class="neural-mode-badge" id="neuralModeBadge">神经网络实时决策</span>
+                <span class="neural-mode-badge" id="neuralModeBadge">等待模型输出</span>
                 <button type="button" class="btn-mini" id="resetNeuralCamBtn" title="重置 3D 神经网络视角">重置视角</button>
               </div>
             </div>
@@ -315,25 +325,26 @@
             <div class="neural-two-col">
               <div>
                 <div class="card-head compact">
-                  <h3>Top-3 决策归因</h3>
-                  <span class="muted-note">归因贡献 (梯度×输入)</span>
+                  <h3>局部敏感度</h3>
+                  <span class="muted-note">梯度 × 输入 · 前三项</span>
                 </div>
                 <div class="attrib-list" id="attribList"></div>
               </div>
 
               <div>
                 <div class="card-head compact">
-                  <h3>动作价值 Q 与概率分布</h3>
-                  <span class="muted-note" id="tabularStateNote">Softmax 策略分布</span>
+                  <h3>动作价值 Q</h3>
+                  <span class="muted-note" id="tabularStateNote">Softmax 显示权重</span>
                 </div>
                 <div class="action-bars" id="actionBars"></div>
               </div>
             </div>
 
+            <p class="muted-note" id="explainMethod">显示权重取自缩放后的 Softmax，仅供比较。执行策略按 Q 值择优，梯度 × 输入反映局部敏感度，不能用于推断因果。</p>
             <div class="curve-block">
               <div class="card-head compact">
-                <h3>MoonBit 本地训练收敛曲线</h3>
-                <span class="muted-note" id="trainStatsNote">MLP 80 回合</span>
+                <h3>本地训练完成率</h3>
+                <span class="muted-note" id="trainStatsNote"></span>
               </div>
               <div class="curve-svg-wrap" id="trainingCurveWrap"></div>
             </div>
@@ -359,7 +370,7 @@
         <button type="button" class="icon-mini" id="closeBatchBtn" aria-label="关闭弹窗"><i data-icon="close"></i></button>
       </div>
       <form id="batchForm" class="batch-form">
-        <label><span>起始种子</span><input type="number" id="batchSeedStart" min="0" max="2147483640" value="100" required></label>
+        <label><span>起始种子</span><input type="number" id="batchSeedStart" min="0" max="2147483647" value="100" required></label>
         <label><span>配对组数 (1–50)</span><input type="number" id="batchCount" min="1" max="50" value="10" required></label>
         <button type="submit" class="btn-accent" id="runBatchSubmit"><i data-icon="play" data-size="14"></i><span>运行四策略评测</span></button>
         <div class="batch-exports" id="batchExportBtns" hidden>

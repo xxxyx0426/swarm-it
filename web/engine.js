@@ -128,8 +128,8 @@ export function createEngineClient(workerSource) {
     return trace
   }
 
-  async function verify(trace) {
-    const metrics = await call(requests.verify(trace))
+  async function verify(trace, audit = false) {
+    const metrics = await call({ ...requests.verify(trace), op: audit ? 'audit' : 'verify' })
     traceVersion++
     thoughtCache.clear()
     inflightThoughts.clear()

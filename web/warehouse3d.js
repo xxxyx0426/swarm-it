@@ -52,15 +52,16 @@ function makeBadgeSprite(text, bgColor, textColor = '#0f172a') {
   ctx.strokeStyle = 'rgba(255,255,255,0.85)'
   ctx.stroke()
   ctx.fillStyle = textColor
-  ctx.font = 'bold 26px "Bahnschrift", "Segoe UI", sans-serif'
+  ctx.font = 'bold 36px "Bahnschrift", "Segoe UI", sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(text, 64, 33)
+  ctx.fillText(text, 64, 33, 90)
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false })
   const sprite = new THREE.Sprite(mat)
-  sprite.scale.set(0.58, 0.29, 1)
+  sprite.scale.set(1.15, 0.575, 1)
+  sprite.renderOrder = 8
   return sprite
 }
 
@@ -100,13 +101,13 @@ export function createWarehouse3D(container, callbacks = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.domElement.setAttribute('aria-label', '3D 立体仓储与多智能体仿真舞台')
   container.appendChild(renderer.domElement)
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color('#0c1720')
-  scene.fog = new THREE.FogExp2('#0c1720', 0.018)
+  scene.fog = new THREE.FogExp2('#0c1720', 0.009)
 
   const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.1, 180)
   camera.position.set(0, 14, 15)
@@ -116,13 +117,16 @@ export function createWarehouse3D(container, callbacks = {}) {
   controls.dampingFactor = 0.08
   controls.maxPolarAngle = Math.PI * 0.48
   controls.minDistance = 3
-  controls.maxDistance = 58
+  controls.maxDistance = 280
+  camera.far = 480
+  let manualCamera = false
+  controls.addEventListener('start', () => { manualCamera = true })
 
   // Studio + industrial warehouse lighting
-  const hemi = new THREE.HemisphereLight('#d9eeff', '#1e2c36', 0.95)
+  const hemi = new THREE.HemisphereLight('#d9eeff', '#526b7b', 1.64)
   scene.add(hemi)
 
-  const dirLight = new THREE.DirectionalLight('#fff7e8', 1.55)
+  const dirLight = new THREE.DirectionalLight('#fff7e8', 2.25)
   dirLight.position.set(14, 24, 12)
   dirLight.castShadow = true
   dirLight.shadow.mapSize.set(2048, 2048)
@@ -303,7 +307,7 @@ export function createWarehouse3D(container, callbacks = {}) {
     if (floors.length > 0) {
       const tileGeo = new THREE.BoxGeometry(0.94, 0.03, 0.94)
       const tileMat = new THREE.MeshStandardMaterial({
-        color: '#1d303d',
+        color: '#ffffff',
         roughness: 0.75,
         metalness: 0.15,
       })
@@ -315,7 +319,7 @@ export function createWarehouse3D(container, callbacks = {}) {
         dummy.position.set(wx(cell.x), -0.005, wz(cell.y))
         dummy.updateMatrix()
         tileMesh.setMatrixAt(idx, dummy.matrix)
-        const checker = (cell.x + cell.y) % 2 === 0 ? '#1c2f3c' : '#203544'
+        const checker = (cell.x + cell.y) % 2 === 0 ? '#304956' : '#34515e'
         color.set(checker)
         tileMesh.setColorAt(idx, color)
       })
@@ -563,7 +567,7 @@ export function createWarehouse3D(container, callbacks = {}) {
       root.add(selectRing)
 
       const badge = makeBadgeSprite(`#${id}`, hex)
-      badge.position.set(0, 0.84, 0)
+      badge.position.set(0, 1.1, 0)
       root.add(badge)
 
       const startPos = currentTrace.scenario.starts[id]
@@ -860,10 +864,10 @@ export function createWarehouse3D(container, callbacks = {}) {
     }
 
     // 6. Conflict / rejection beacons (`layers.outcomes`)
-    if (layers.outcomes) {
+    if (layers.outcomes && nextRecord) {
       const deadlockLimit = currentTrace.scenario.settings.deadlock
       for (let id = 0; id < derived.agentCount; id++) {
-        const r = record.frame.robots[id]
+        const r = nextRecord.frame.robots[id]
         const rejected = REJECTED_OUTCOMES.has(r.last)
         const deadlocked = r.stall >= deadlockLimit
         if (!rejected && !deadlocked) continue
@@ -883,9 +887,9 @@ export function createWarehouse3D(container, callbacks = {}) {
         ring.position.set(cx, 0.04, cz)
         outcomeGroup.add(ring)
 
-        const label = deadlocked ? '死锁!' : OUTCOME_LABELS[r.last] || r.last
+        const label = deadlocked ? '停滞' : OUTCOME_LABELS[r.last] || r.last
         const tag = makeBadgeSprite(label.slice(0, 4), '#be123c', '#ffffff')
-        tag.position.set(cx, 1.15, cz)
+        tag.position.set(cx, 1.78, cz)
         outcomeGroup.add(tag)
       }
     }
@@ -1237,12 +1241,13 @@ export function createWarehouse3D(container, callbacks = {}) {
 
       const isSel = id === selected
       const isHovered = id === hoveredRobot
-      entry.selectRing.visible = isSel || isHovered || REJECTED_OUTCOMES.has(r0.last)
+      const result = currentTrace.records[tick + 1]?.frame.robots[id].last
+      entry.selectRing.visible = isSel || isHovered || REJECTED_OUTCOMES.has(result)
       if (isSel) {
         entry.ringMat.color.set('#ffbf36')
         entry.ringMat.opacity = 0.72 + pulse * 0.25
         entry.selectRing.scale.setScalar(1 + pulse * 0.08)
-      } else if (REJECTED_OUTCOMES.has(r0.last)) {
+      } else if (REJECTED_OUTCOMES.has(result)) {
         entry.ringMat.color.set('#fb7185')
         entry.ringMat.opacity = 0.78
         entry.selectRing.scale.setScalar(1)
@@ -1258,6 +1263,8 @@ export function createWarehouse3D(container, callbacks = {}) {
       entry.chassisMat.transparent = dimmed
       entry.chassisMat.opacity = dimmed ? 0.35 : 1
       entry.badge.material.opacity = dimmed ? 0.32 : 1
+      const size = Math.min(1.5, camera.position.distanceTo(entry.root.position) * 0.05)
+      entry.badge.scale.set(size, size / 2, 1)
 
       if (isSel && compassGroup.visible) {
         compassGroup.position.set(x, 0, z)
@@ -1285,6 +1292,7 @@ export function createWarehouse3D(container, callbacks = {}) {
   }
 
   function applyCameraPreset(presetId) {
+    manualCamera = false
     viewState.cameraPreset = presetId
     if (!derived) return
     const span = Math.max(derived.width, derived.height)
@@ -1293,7 +1301,8 @@ export function createWarehouse3D(container, callbacks = {}) {
 
     if (presetId === 'top') {
       controls.target.set(0, 0, 0)
-      camera.position.set(0, span * 1.18, 0.01)
+      const distance = Math.max(derived.height * 1.62, (derived.width + 1) * 1.36 / camera.aspect)
+      camera.position.set(0, distance + 1.2, 0.01)
       controls.enableRotate = true
     } else if (presetId === 'follow' && selEntry) {
       const p = selEntry.root.position
@@ -1308,8 +1317,12 @@ export function createWarehouse3D(container, callbacks = {}) {
       controls.target.set(p.x + dirX * 3.2, 0.42, p.z + dirZ * 3.2)
       controls.enableRotate = true
     } else {
-      controls.target.set(0, 0, 0)
-      camera.position.set(span * 0.42, span * 0.76, span * 0.82)
+      const distance = Math.max(
+        (derived.width + 0.48 * derived.height + 1) * 1.32 / camera.aspect + span * 0.18,
+        (derived.height + 0.46 * derived.width + 1) * 1.13,
+      )
+      controls.target.set(0, -span * 0.068, 0)
+      camera.position.set(0.42, 0.76, 0.82).setLength(distance).add(controls.target)
       controls.enableRotate = true
     }
     controls.update()
@@ -1382,7 +1395,7 @@ export function createWarehouse3D(container, callbacks = {}) {
         x: relX,
         y: relY,
         title: `AGV #${rid} (${r.position.x}, ${r.position.y})`,
-        detail: `${r.carrying ? '载货配送中' : r.target ? '前往取货点' : '待命'} · 下一步: ${actText} · ${OUTCOME_LABELS[r.last] || r.last}`,
+        detail: `${r.carrying ? '载货配送中' : r.target ? '前往取货点' : '待命'} · ${actText} ${OUTCOME_LABELS[currentTrace.records[tick + 1]?.frame.robots[rid].last] || ''}`,
       })
     } else if (cell) {
       const tick = Math.max(0, Math.min(viewState.tick, currentTrace.records.length - 1))
@@ -1445,9 +1458,11 @@ export function createWarehouse3D(container, callbacks = {}) {
     if (disposed) return
     const width = Math.max(1, container.clientWidth)
     const height = Math.max(1, container.clientHeight)
+    const changed = Math.abs(camera.aspect - width / height) > 0.01
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     renderer.setSize(width, height, false)
+    if (changed && !manualCamera && ['top', 'orbit'].includes(viewState.cameraPreset)) applyCameraPreset(viewState.cameraPreset)
   }
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
@@ -1490,10 +1505,11 @@ export function createWarehouse3D(container, callbacks = {}) {
     const needsOverlayRebuild =
       prev.mode !== viewState.mode ||
       prev.tick !== viewState.tick ||
-      prev.selected !== viewState.selected ||
-      prev.thought !== viewState.thought
+      prev.selected !== viewState.selected
     if (needsOverlayRebuild) {
       rebuildTickOverlays()
+    } else if (prev.thought !== viewState.thought) {
+      updateCompassVisual(compassGroup, compassParts, viewState.mode === 'neural' ? viewState.thought : null)
     }
   }
 

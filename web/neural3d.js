@@ -59,7 +59,7 @@ export function createNeural3D(container, callbacks = {}) {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
   } catch {
     container.innerHTML =
-      '<div class="webgl-fallback">WebGL 不可用，请在下方查看完整神经网络数值归因与动作概率表。</div>'
+      '<div class="webgl-fallback">WebGL 不可用，请在下方查看完整神经网络数值归因与动作价值表。</div>'
     return {
       supported: false,
       setActive() {},
@@ -85,7 +85,9 @@ export function createNeural3D(container, callbacks = {}) {
   controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.minDistance = 6
-  controls.maxDistance = 24
+  controls.maxDistance = 38
+  let manualCamera = false
+  controls.addEventListener('start', () => { manualCamera = true })
 
   scene.add(new THREE.AmbientLight('#dbeafe', 0.95))
   const keyLight = new THREE.DirectionalLight('#ffffff', 1.35)
@@ -527,7 +529,7 @@ export function createNeural3D(container, callbacks = {}) {
         x: relX,
         y: relY,
         title: `输出神经元 · ${ACTION_LABELS[act]}`,
-        detail: `动作价值 Q = ${lastThoughtRef.q_values[a].toFixed(3)} · Softmax 概率 ${(lastThoughtRef.probs[a] * 100).toFixed(1)}%`,
+        detail: `动作价值 Q = ${lastThoughtRef.q_values[a].toFixed(3)} · Softmax 显示权重 ${(lastThoughtRef.probs[a] * 100).toFixed(1)}%`,
       })
     }
   })
@@ -591,6 +593,7 @@ export function createNeural3D(container, callbacks = {}) {
     const w = Math.max(1, container.clientWidth)
     const h = Math.max(1, container.clientHeight)
     camera.aspect = w / h
+    if (!manualCamera && w > 1 && h > 1) resetView()
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
     if (active) renderer.render(scene, camera)
@@ -621,7 +624,8 @@ export function createNeural3D(container, callbacks = {}) {
 
   function resetView() {
     controls.target.set(0, 0, 0)
-    camera.position.set(0.2, 0.4, 12.6)
+    manualCamera = false
+    camera.position.set(0.2, 0.4, Math.max(12.6, 17.35 / camera.aspect))
     controls.update()
   }
 

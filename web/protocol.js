@@ -48,7 +48,7 @@ export function createCore(dispatch) {
     if (response.ok && request.op === 'run') {
       current = output.startsWith(OK) ? output.slice(OK.length, -1) : JSON.stringify(response.value)
     }
-    if (response.ok && request.op === 'verify') current = JSON.stringify(request.trace)
+    if (response.ok && (request.op === 'verify' || request.op === 'audit')) current = JSON.stringify(request.trace)
     return response
   }
 }
