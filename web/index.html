@@ -38,6 +38,9 @@
       </nav>
 
       <div class="head-actions">
+        <button type="button" class="btn-ghost" id="stressBtn" title="故障强度曲线与失败复盘">
+          <i data-icon="chart"></i><span>故障压测</span>
+        </button>
         <button type="button" class="btn-ghost" id="batchBtn" title="运行四策略配对基准评测">
           <i data-icon="chart"></i><span>配对评测</span>
         </button>
@@ -360,6 +363,59 @@
     </footer>
   </main>
 
+  <dialog id="stressDialog" class="modal-dialog">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div><h2>协作鲁棒性 · 故障压力测试</h2>
+          <p class="muted-note" id="stressContext"></p></div>
+        <button class="icon-mini" id="stressClose" type="button" aria-label="关闭压力测试"><i data-icon="close"></i></button>
+      </div>
+      <form id="stressForm">
+        <fieldset id="stressControls">
+          <div id="faultAxes"></div>
+          <div class="sweep-options">
+            <label>起始种子<input type="number" id="stressSeed" min="0" max="2147483647" required></label>
+            <label>配对组数<input type="number" id="stressCount" min="1" max="50" value="5" required></label>
+            <label>故障档位<select id="stressLevels">
+              <option value="0,50,100">三档 · 快测</option>
+              <option value="0,25,50,75,100" selected>五档 · 标准</option>
+              <option value="0,10,20,30,40,50,60,70,80,90,100">十一档 · 细测</option>
+            </select></label>
+            <button type="submit" class="btn-accent" id="stressRun"><i data-icon="play" data-size="14"></i>运行四策略压测</button>
+          </div>
+        </fieldset>
+        <div class="stress-info">
+          <p id="stressStatus" role="status"></p>
+          <button id="stressCancel" class="btn-outline" type="button" hidden>取消</button>
+        </div>
+      </form>
+      <section id="stressResult" hidden>
+        <div class="sweep-results-heading">
+          <div><h3>强度响应曲线</h3><p class="muted-note" id="sweepLabel"></p></div>
+          <select id="stressMetric" aria-label="曲线指标"></select>
+          <button type="button" id="stressCSV" class="btn-outline">导出 CSV</button>
+          <button type="button" id="stressJSON" class="btn-outline">导出 JSON</button>
+        </div>
+        <div id="curveKey"></div>
+        <div class="sweep-main">
+          <div id="stressPlot"></div>
+          <div class="table-scroll" id="stressSummary"></div>
+        </div>
+        <p id="metricHelp" class="muted-note"></p>
+        <div class="sweep-results-heading">
+          <h3>案例复盘</h3>
+          <select id="trialLevel" aria-label="复盘强度"></select>
+          <select id="trialFilter" aria-label="筛选案例">
+            <option value="truncated">超时未完成</option>
+            <option value="unresolved">停滞未恢复</option>
+            <option value="attempts">有碰撞尝试</option>
+            <option value="all">全部回合</option>
+          </select>
+        </div>
+        <div id="stressTrials" class="table-scroll"></div>
+      </section>
+    </div>
+  </dialog>
   <dialog id="batchDialog" class="modal-dialog">
     <div class="modal-box">
       <div class="modal-head">

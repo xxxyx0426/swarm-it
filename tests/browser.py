@@ -138,6 +138,30 @@ def playback(page):
     assert len(report["trials"]) == 8
     assert len(download(page, "#exportBatchCsvBtn").strip().splitlines()) == 9
     click("#closeBatchBtn")
+    click("#stressBtn")
+    loc("#stressCount").fill("2")
+    click("#stressRun")
+    expect(loc("#stressResult")).to_be_visible(timeout=60000)
+    sweep = json.loads(download(page, "#stressJSON"))
+    assert len(sweep["points"]) == 5
+    assert len(download(page, "#stressCSV").strip().splitlines()) == 41
+    for metric in ["completion", "throughput", "attempts", "mean_wait", "deadlock_rate", "recovery_rate", "efficiency"]:
+        loc("#stressMetric").select_option(metric)
+        expect(loc("#stressSummary tbody tr")).to_have_count(5)
+    loc("#stressDialog").screenshot(path=ROOT / "dist" / "stress.png")
+    button = loc("#stressTrials button").first
+    index = int(button.get_attribute("data-index"))
+    expected = sweep["points"][-1]["trials"][index]
+    button.click()
+    expect(loc("#reviewTitle")).to_contain_text("强度 100%")
+    selected = json.loads(download(page, "#exportBtn"))
+    assert selected["records"][-1]["frame"]["metrics"] == expected["metrics"]
+    assert selected["seed"] == expected["seed"]
+    click("#returnFromReview")
+    expect(loc("#stressDialog")).to_be_visible()
+    click("#stressClose")
+    assert json.loads(download(page, "#exportBtn")) == original
+    print("browser: 40 stress trials, 7 curves, JSON/CSV, selected failed trial and return passed")
     print("browser: 4 views, cameras, timeline, grid closure, decisions, model audit, review, batch passed")
 
 

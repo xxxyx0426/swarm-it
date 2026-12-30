@@ -194,6 +194,11 @@ export function createEngineClient(workerSource) {
 
   return {
     defaults,
+    stressDefaults: () => call({ op: 'stress-defaults' }),
+    stress: (config, seeds, algorithms, training, plan) =>
+      call({ ...requests.batch(config, seeds, algorithms, training), op: 'stress', plan }),
+    replay: (report, level, seed, algorithm) =>
+      call({ op: 'replay', report, level, seed, algorithm }),
     train,
     run,
     verify,

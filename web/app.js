@@ -28,6 +28,7 @@ import { createWarehouse3D } from './warehouse3d.js'
 import { createNeural3D } from './neural3d.js'
 import { icon, paintIcons } from './icons.js'
 
+import { setupStress } from './stress.js'
 import { esc, renderDecision } from './decision.js'
 
 function downloadBlob(filename, content, mime = 'application/json;charset=utf-8') {
@@ -209,6 +210,7 @@ export function createApp(workerSource) {
     }
     dom.addBlockBtn.disabled = active || !POLICIES.includes(session.policy)
     dom.undoBlockBtn.disabled = active
+    $('stressBtn').disabled = inspecting || active
     dom.batchBtn.disabled = inspecting || active
     dom.importBtn.disabled = inspecting || active
     $('returnFromReview').disabled = active
@@ -1290,5 +1292,6 @@ export function createApp(workerSource) {
     }
   }
 
+  setupStress({ session, engine, workerSource, enterReview, setPlaying, setBusy, downloadBlob })
   boot()
 }
