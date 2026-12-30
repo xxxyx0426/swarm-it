@@ -24,3 +24,5 @@ jobs:
           moon fmt --check
           moon info
           git diff --exit-code
+      - if: matrix.target == 'native'
+        run: node tests/interop.mjs

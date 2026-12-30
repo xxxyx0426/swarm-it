@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+  "xxxyx0426/swarm-it" @protocol,
+  "xxxyx0426/swarm-it/driver",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

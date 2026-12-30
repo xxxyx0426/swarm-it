@@ -1,0 +1,18 @@
+{
+  "layout": "aisles",
+  "agents": 8,
+  "waves": 2,
+  "interval": 28,
+  "faults": 2,
+  "settings": {
+    "radius": 3,
+    "occlusion": true,
+    "noise": 0,
+    "loss": 0,
+    "delay": 0,
+    "radio": 5,
+    "dropout": 0,
+    "deadlock": 6,
+    "horizon": 120
+  }
+}

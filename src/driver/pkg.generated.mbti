@@ -1,0 +1,22 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-it/driver"
+
+import {
+  "moonbitlang/core/json",
+  "xxxyx0426/swarm-it",
+}
+
+// Values
+pub fn dispatch(String) -> String
+
+pub fn execute(@json.Json) -> @json.Json raise @swarm-it.SimError
+
+pub fn parse(String) -> @json.Json raise @swarm-it.SimError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

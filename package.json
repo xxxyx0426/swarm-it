@@ -1,0 +1,12 @@
+{
+  "name": "swarm-it-lab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local build and verification tools for the Swarm it! MoonBit module",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node tools/verify.mjs",
+    "test:interop": "node tests/interop.mjs"
+  }
+}

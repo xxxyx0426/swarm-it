@@ -1,0 +1,18 @@
+{
+  "layout": "crossdock",
+  "agents": 10,
+  "waves": 2,
+  "interval": 32,
+  "faults": 3,
+  "settings": {
+    "radius": 3,
+    "occlusion": true,
+    "noise": 3,
+    "loss": 12,
+    "delay": 2,
+    "radio": 5,
+    "dropout": 15,
+    "deadlock": 6,
+    "horizon": 160
+  }
+}

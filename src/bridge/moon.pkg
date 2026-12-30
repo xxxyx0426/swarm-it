@@ -1,0 +1,11 @@
+import {
+  "xxxyx0426/swarm-it/driver",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

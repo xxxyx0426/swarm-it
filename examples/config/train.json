@@ -1,0 +1,18 @@
+{
+  "layout": "open",
+  "agents": 4,
+  "waves": 1,
+  "interval": 0,
+  "faults": 0,
+  "settings": {
+    "radius": 1,
+    "occlusion": true,
+    "noise": 0,
+    "loss": 0,
+    "delay": 0,
+    "radio": 0,
+    "dropout": 0,
+    "deadlock": 6,
+    "horizon": 48
+  }
+}

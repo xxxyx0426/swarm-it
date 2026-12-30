@@ -1,0 +1,20 @@
+{
+  "rows": [".....", "##.##"],
+  "starts": [{"x": 0, "y": 0}, {"x": 4, "y": 0}],
+  "jobs": [
+    {"agent": 0, "release": 0, "pickup": {"x": 0, "y": 0}, "dropoff": {"x": 4, "y": 0}},
+    {"agent": 1, "release": 0, "pickup": {"x": 4, "y": 0}, "dropoff": {"x": 0, "y": 0}}
+  ],
+  "closures": [{"cell": {"x": 2, "y": 0}, "start": 1, "until": 3}],
+  "settings": {
+    "radius": 2,
+    "occlusion": true,
+    "noise": 0,
+    "loss": 0,
+    "delay": 0,
+    "radio": 4,
+    "dropout": 0,
+    "deadlock": 4,
+    "horizon": 40
+  }
+}
