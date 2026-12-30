@@ -51,9 +51,16 @@ pub(all) struct Summary {
 }
 
 ///|
+/// Agent-specific stream used both by the runner and by policy verification.
+pub fn policy_seed(seed : Int32, id : Int32) -> Int32 {
+  sample(seed, 0, id, 0, 90)
+}
+
+///|
 /// Each policy receives its own derived random seed, not the scenario seed.
 /// Collect all actions before stepping or learning.
 /// The optional feedback hook sees individual transitions in agent order.
+/// Keep observation and action elements immutable or detached until feedback.
 pub fn[O, A] run(
   env : Environment[O, A],
   make : (Int32, Int32) -> (O) -> A,
@@ -65,11 +72,17 @@ pub fn[O, A] run(
   let mut observations = (env.reset)(seed)
   let count = observations.length()
   guard count > 0 else { raise Invalid("empty population") }
-  let agents = Array::makei(count, id => make(id, sample(seed, 0, id, 0, 90)))
+  let agents = Array::makei(count, id => make(id, policy_seed(seed, id)))
   let returns = Array::make(count, 0.0)
   for t in 0..<limit {
     let actions = Array::makei(count, id => agents[id](observations[id]))
-    let next = (env.step)(actions)
+    let next = (env.step)(
+      if feedback is Some(_) {
+        actions.copy()
+      } else {
+        actions
+      },
+    )
     for n in [next.observations.length(), next.rewards.length()] {
       guard n == count else { raise WrongSize(expected=count, actual=n) }
     }

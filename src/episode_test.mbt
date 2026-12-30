@@ -44,7 +44,7 @@ test "a runner limit stops an endless environment and reaches the feedback callb
 }
 
 ///|
-test "malformed populations and invalid limits are rejected before acting" {
+test "invalid runner inputs and malformed transition lengths are rejected" {
   let env : @swarm-it.Environment[Int32, Int32] = {
     reset: n => Array::make(n, 0),
     step: _ => { observations: [0], rewards: [], end: Completed, },
@@ -70,4 +70,27 @@ test "addressed samples do not depend on call order" {
   let b = @swarm-it.sample(-1, 1, 2, 3, 5)
   assert_true(a != b && b >= 0)
   assert_eq(@swarm-it.sample(-1, 1, 2, 3, 4), a)
+}
+
+///|
+test "an environment can consume the joint action without rewriting learning feedback" {
+  let env : @swarm-it.Environment[Int32, Int32] = {
+    reset: _ => [2, 7],
+    step: actions => {
+      actions.clear()
+      { observations: [0, 0], rewards: [1.0, 1.0], end: Completed, }
+    },
+  }
+  let heard = []
+  ignore(
+    @swarm-it.run(env, (_, _) => n => n + 3, seed=4, limit=1, feedback=(
+      _,
+      _,
+      chosen,
+      _,
+      _,
+      _,
+    ) => heard.push(chosen)),
+  )
+  assert_true(heard == [5, 10])
 }

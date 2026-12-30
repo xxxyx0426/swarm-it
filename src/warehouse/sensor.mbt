@@ -81,16 +81,17 @@ fn sense(
     let col = i % side
     let row = i / side
     let p : Pos = { x: left + col, y: top + row, }
+    let address = (row - radius + 8) * 17 + col - radius + 8
     if tile == SelfCell || !p.inside(w, h) {
       tile
     } else if settings.loss > 0 &&
-      @swarm.sample(seed, tick, id, i, 10) % 100 < settings.loss {
+      @swarm.sample(seed, tick, id, address, 10) % 100 < settings.loss {
       Unknown
     } else if settings.occlusion &&
       !visible(raw, side, col - radius, row - radius) {
       Unknown
     } else if settings.noise > 0 &&
-      @swarm.sample(seed, tick, id, i, 11) % 100 < settings.noise {
+      @swarm.sample(seed, tick, id, address, 11) % 100 < settings.noise {
       if tile == Floor {
         Wall
       } else {

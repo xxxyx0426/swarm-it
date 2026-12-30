@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn policy_seed(Int32, Int32) -> Int32
+
 pub fn[O, A] run(Environment[O, A], (Int32, Int32) -> (O) -> A, seed~ : Int32, limit~ : Int32, feedback? : (Int32, O, A, Double, O, End) -> Unit) -> Summary raise SimError
 
 pub fn sample(Int32, Int32, Int32, Int32, Int32) -> Int32

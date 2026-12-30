@@ -103,6 +103,33 @@ test "sensor draws are reproducible, channel independent and monotonic with loss
 }
 
 ///|
+test "nested radii share random draws for all common relative coordinates" {
+  let rows = Array::make(17, ".................")
+  let positions : Array[Pos] = [{ x: 8, y: 8, }]
+  for tick in 0..<16 {
+    let wide = view_fixture(rows, positions, radius=8, tick~, noise=50, loss=30)
+    for r in 1..<8 {
+      let narrow = view_fixture(
+        rows,
+        positions,
+        radius=r,
+        tick~,
+        noise=50,
+        loss=30,
+      )
+      for dy in -r..<(r + 1) {
+        for dx in -r..<(r + 1) {
+          assert_true(
+            narrow[(dy + r) * (2 * r + 1) + dx + r] ==
+            wide[(dy + 8) * 17 + dx + 8],
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
 test "single blocker agrees with geometric line-square intersection in every octant" {
   let cells : Array[Pos] = Array::makei(25, i => { x: i % 5, y: i / 5, })
   let rows = Array::make(5, ".....")
