@@ -1,0 +1,19 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-it/policies"
+
+import {
+  "xxxyx0426/swarm-it/warehouse",
+}
+
+// Values
+pub fn coordinated(Int32, Int32) -> (@warehouse.Observation) -> @warehouse.Action
+
+pub fn independent(Int32, Int32) -> (@warehouse.Observation) -> @warehouse.Action
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

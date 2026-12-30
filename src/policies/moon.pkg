@@ -1,0 +1,4 @@
+import {
+  "xxxyx0426/swarm-it" @swarm,
+  "xxxyx0426/swarm-it/warehouse",
+}
