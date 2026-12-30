@@ -1,3 +1,4 @@
 ts	phase	decision	why	evidence	result
 2026-12-30T09:07:52Z	scope	Use an original MoonBit environment and local per-agent control	The surveyed packages solve related planning and RL problems	docs/RESEARCH.md	Local Git project isolated from parent
 2026-12-30T09:07:53Z	design	Choose a generic episode contract and one owner for hidden state	Support a second environment and preserve the sensor boundary	docs/PLAN.md	Checkpoints defined before implementation
+2026-12-30T09:10:10Z	protocol	Run two independent senders on the generic environment	An unrelated domain exposes warehouse assumptions	src/examples/channel/channel_wbtest.mbt	5 tests passed on wasm-gc, js, wasm and native. The executable returned [4,4].

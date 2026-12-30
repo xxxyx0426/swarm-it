@@ -1,0 +1,51 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-it"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn[O, A] run(Environment[O, A], (Int32, Int32) -> (O) -> A, seed~ : Int32, limit~ : Int32, feedback? : (Int32, O, A, Double, O, End) -> Unit) -> Summary raise SimError
+
+pub fn sample(Int32, Int32, Int32, Int32, Int32) -> Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror SimError {
+  Invalid(String)
+  Closed
+  WrongSize(expected~ : Int32, actual~ : Int32)
+}
+pub fn SimError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum End {
+  Running
+  Completed
+  Truncated
+}
+
+pub(all) struct Environment[O, A] {
+  reset : (Int32) -> Array[O] raise SimError
+  step : (Array[A]) -> Transition[O] raise SimError
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Summary {
+  steps : Int32
+  returns : Array[Double]
+  end : End
+}
+
+pub(all) struct Transition[O] {
+  observations : Array[O]
+  rewards : Array[Double]
+  end : End
+}
+
+// Type aliases
+
+// Traits
