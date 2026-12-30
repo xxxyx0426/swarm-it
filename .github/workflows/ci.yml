@@ -26,3 +26,5 @@ jobs:
           git diff --exit-code
       - if: matrix.target == 'native'
         run: node tests/interop.mjs
+      - if: matrix.target == 'js'
+        run: node tests/oracle.mjs
