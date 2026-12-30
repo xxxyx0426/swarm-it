@@ -1,0 +1,123 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-it/experiment"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "xxxyx0426/swarm-it",
+  "xxxyx0426/swarm-it/learn",
+  "xxxyx0426/swarm-it/scenarios",
+  "xxxyx0426/swarm-it/warehouse",
+}
+
+// Values
+pub fn benchmark(@scenarios.Recipe, Array[Int32], Array[Policy]) -> Report raise @swarm-it.SimError
+
+pub fn coordinated() -> Policy
+
+pub fn independent() -> Policy
+
+pub fn paired(Array[Case], Array[Policy]) -> Report raise @swarm-it.SimError
+
+pub fn record(@warehouse.Scenario, Policy, seed~ : Int32) -> Trace raise @swarm-it.SimError
+
+pub fn trained(@learn.Model) -> Policy raise @swarm-it.SimError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Aggregate {
+  algorithm : String
+  n : Int32
+  truncated : Int32
+  mean : Scores
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Case {
+  seed : Int32
+  scenario : @warehouse.Scenario
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Comparison {
+  reference : String
+  candidate : String
+  wins : Int32
+  ties : Int32
+  losses : Int32
+  mean : Scores
+  deltas : Array[Delta]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Delta {
+  seed : Int32
+  difference : Scores
+}
+
+pub(all) struct Policy {
+  name : String
+  make : (Int32, Int32) -> (@warehouse.Observation) -> @warehouse.Action
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Record {
+  frame : @warehouse.Frame
+  views : Array[View]
+  actions : Array[@warehouse.Action]
+  rewards : Array[Double]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Report {
+  schema : String
+  cases : Array[Case]
+  trials : Array[Trial]
+  aggregates : Array[Aggregate]
+  comparisons : Array[Comparison]
+}
+pub fn Report::csv(Self) -> String raise @swarm-it.SimError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Scores {
+  completion : Double
+  throughput : Double
+  mean_wait : Double
+  attempts : Double
+  deadlock_rate : Double
+  efficiency : Double
+  reward : Double
+  steps : Double
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Trace {
+  schema : String
+  algorithm : String
+  seed : Int32
+  scenario : @warehouse.Scenario
+  records : Array[Record]
+  returns : Array[Double]
+}
+pub fn Trace::verify(Self) -> @warehouse.Metrics raise @swarm-it.SimError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Trial {
+  seed : Int32
+  algorithm : String
+  end : @swarm-it.End
+  metrics : @warehouse.Metrics
+  reward : Double
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct View {
+  tiles : String
+  messages : Array[@warehouse.Message]
+}
+
+// Type aliases
+
+// Traits
