@@ -13,3 +13,4 @@ for (const target of ['wasm-gc','js','wasm','native']) {
 }
 console.log(invoke(process.execPath, ['tests/interop.mjs']).trim())
 console.log(invoke(process.execPath, ['tests/oracle.mjs']).trim())
+console.log(invoke(process.execPath, ['tests/web.mjs']).trim())

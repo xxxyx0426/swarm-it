@@ -27,4 +27,8 @@ jobs:
       - if: matrix.target == 'native'
         run: node tests/interop.mjs
       - if: matrix.target == 'js'
-        run: node tests/oracle.mjs
+        run: |
+          npm ci
+          npm run build:web
+          node tests/oracle.mjs
+          node tests/web.mjs

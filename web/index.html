@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f1b24">
+  <title>Swarm it! · 3D 多智能体仓储与神经网络可视化实验台</title>
+  <style>/* STYLE */</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand" aria-label="Swarm it! 3D 实验台">
+        <svg viewBox="0 0 44 42" width="36" height="34" aria-hidden="true">
+          <path d="M2 12 22 1l20 11v21L22 42 2 31z" fill="#132630"/>
+          <g fill="#ffbf36"><path d="m22 5 8 4-8 5-8-5zm-10 6 8 5-8 5-8-5zm20 0 8 5-8 5-8-5zm-10 7 8 5-8 5-8-5z"/></g>
+          <path d="m5 20 6 4v7l-6-3zm9 5 6 4v8l-6-4zm10 4 6-4v8l-6 4zm9-5 6-4v8l-6 3z" fill="#e2f2f8"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-name">Swarm it<b>!</b></span>
+          <small>MoonBit 3D 智能仓储实验室</small>
+        </div>
+      </div>
+
+      <nav class="mode-tabs" id="modeTabs" aria-label="四大独立可视化视图">
+        <button type="button" class="mode-tab" data-mode="warehouse" aria-selected="true">
+          <span class="mode-key">1</span><i data-icon="warehouse"></i><span>仓储全景</span>
+        </button>
+        <button type="button" class="mode-tab" data-mode="paths" aria-selected="false">
+          <span class="mode-key">2</span><i data-icon="paths"></i><span>路径动作</span>
+        </button>
+        <button type="button" class="mode-tab" data-mode="vision" aria-selected="false">
+          <span class="mode-key">3</span><i data-icon="vision"></i><span>机器人视野</span>
+        </button>
+        <button type="button" class="mode-tab" data-mode="neural" aria-selected="false">
+          <span class="mode-key">4</span><i data-icon="neural"></i><span>神经思考</span>
+        </button>
+      </nav>
+
+      <div class="head-actions">
+        <button type="button" class="btn-ghost" id="batchBtn" title="运行四策略配对基准评测">
+          <i data-icon="chart"></i><span>配对评测</span>
+        </button>
+        <button type="button" class="btn-ghost" id="importBtn" title="导入并校验轨迹 JSON">
+          <i data-icon="upload"></i><span>导入轨迹</span>
+        </button>
+        <button type="button" class="btn-primary" id="exportBtn" title="导出当前回放轨迹 JSON">
+          <i data-icon="download"></i><span>导出轨迹</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap main-shell">
+    <section class="toolbar" aria-label="场景与策略控制栏">
+      <label class="ctrl-field select-wrap" title="选择仓库布局">
+        <i data-icon="layers"></i>
+        <span class="ctrl-label">地图</span>
+        <select id="layoutSelect" aria-label="仓库地图布局">
+          <option value="aisles">货架通道 (21×13)</option>
+          <option value="crossdock">单口中转区 (19×11)</option>
+          <option value="sortation">密集分拣区 (17×13)</option>
+          <option value="open">开放网格 (9×7)</option>
+        </select>
+        <i data-icon="down" data-size="14"></i>
+      </label>
+
+      <div class="ctrl-field" id="seedField">
+        <label for="seedInput" class="ctrl-label">种子</label>
+        <input id="seedInput" type="text" inputmode="numeric" value="42" maxlength="10" aria-label="随机种子">
+        <button type="button" class="icon-mini" id="rollSeedBtn" title="随机抽取新种子" aria-label="随机种子">
+          <i data-icon="dice" data-size="15"></i>
+        </button>
+      </div>
+
+      <div class="ctrl-field" id="agentsField">
+        <label for="agentsInput" class="ctrl-label">AGV 数</label>
+        <input id="agentsInput" type="text" inputmode="numeric" value="8" maxlength="2" class="short-num" aria-label="AGV 机器人数量">
+      </div>
+
+      <div class="popover-anchor">
+        <button type="button" class="btn-outline" id="settingsBtn" aria-expanded="false" aria-controls="settingsPopover">
+          <i data-icon="sliders"></i><span>环境与传感器</span>
+        </button>
+        <div class="popover card" id="settingsPopover" hidden>
+          <div class="popover-head">
+            <h3>传感器、通信与环境参数</h3>
+            <button type="button" class="icon-mini" id="closeSettingsBtn" aria-label="关闭参数面板"><i data-icon="close"></i></button>
+          </div>
+          <div class="settings-grid">
+            <label><span>视野半径 (0–8)</span><input type="number" id="cfgRadius" min="0" max="8" value="3"></label>
+            <label class="toggle-row"><span>货架视线遮挡</span><input type="checkbox" id="cfgOcclusion" checked></label>
+            <label><span>传感器噪声 % (0–100)</span><input type="number" id="cfgNoise" min="0" max="100" value="0"></label>
+            <label><span>感知丢包率 % (0–100)</span><input type="number" id="cfgLoss" min="0" max="100" value="0"></label>
+            <label><span>无线电范围 (0–128)</span><input type="number" id="cfgRadio" min="0" max="128" value="5"></label>
+            <label><span>无线电延迟步 (0–32)</span><input type="number" id="cfgDelay" min="0" max="32" value="0"></label>
+            <label><span>无线电丢包 % (0–100)</span><input type="number" id="cfgDropout" min="0" max="100" value="0"></label>
+            <label><span>死锁判定步 (2–4096)</span><input type="number" id="cfgDeadlock" min="2" max="4096" value="6"></label>
+            <label><span>最大步数上限 (1–4096)</span><input type="number" id="cfgHorizon" min="1" max="4096" value="120"></label>
+          </div>
+          <p class="field-error" id="settingsError" hidden></p>
+          <div class="popover-foot">
+            <button type="button" class="btn-outline" id="resetSettingsBtn">恢复默认</button>
+            <button type="button" class="btn-accent" id="applySettingsBtn">应用并重跑</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="policy-group" id="policySwitch" role="group" aria-label="控制策略">
+        <button type="button" data-policy="independent" aria-pressed="false">独立寻路</button>
+        <button type="button" data-policy="coordinated" aria-pressed="true">意图协调</button>
+        <button type="button" data-policy="q" aria-pressed="false">Q 表学习</button>
+        <button type="button" data-policy="mlp" aria-pressed="false">神经网络</button>
+      </div>
+
+      <div class="train-inline">
+        <div class="ctrl-field" id="episodesField" title="Q 表与 MLP 神经网络本地训练回合数 (1–500)">
+          <label for="episodesInput" class="ctrl-label">训练回合</label>
+          <input id="episodesInput" type="text" inputmode="numeric" value="80" maxlength="3" class="short-num">
+        </div>
+        <button type="button" class="btn-accent" id="retrainBtn" title="在 MoonBit 内核中重新训练 Q 表与 MLP 网络">
+          <i data-icon="cpu"></i><span>重新训练</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="validation-banner" id="validationBanner" role="alert" hidden></div>
+
+    <section class="workspace" id="workspace" data-panel="inspector">
+      <article class="stage-card" id="stageCard">
+        <div class="stage-viewport" id="stageViewport">
+          <div class="stage-hud-top">
+            <div class="hud-pill status-pill" id="runStatusPill" data-state="ready">
+              <span class="lamp"></span>
+              <strong id="modeTitleHud">3D 仓库仓储</strong>
+              <span class="hud-sep"></span>
+              <span id="mapMetaHud">21×13 · 8 台 AGV</span>
+            </div>
+
+            <div class="camera-pills" id="cameraSwitch" role="group" aria-label="3D 相机预设">
+              <button type="button" data-cam="orbit" aria-pressed="true">自由视角</button>
+              <button type="button" data-cam="top" aria-pressed="false">俯视</button>
+              <button type="button" data-cam="follow" aria-pressed="false">跟随机器人</button>
+              <button type="button" data-cam="robot-eye" aria-pressed="false">第一视角</button>
+            </div>
+
+            <div class="stage-tools">
+              <button type="button" class="hud-btn" id="undoBlockBtn" hidden title="撤销最近添加的临时封路">
+                <i data-icon="undo"></i><span>撤销封路</span>
+              </button>
+              <button type="button" class="hud-btn" id="addBlockBtn" aria-pressed="false" title="点击 3D 仓库地面注入 10 步临时封路">
+                <i data-icon="barrier"></i><span>临时封路</span>
+              </button>
+              <button type="button" class="hud-btn icon-only" id="expandStageBtn" title="全屏切换" aria-label="全屏切换">
+                <i data-icon="expand"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="canvas-mount" id="warehouseMount"></div>
+          <div class="floating-tip" id="stageTooltip" hidden></div>
+          <div class="block-hint" id="blockHint" hidden>点击任意空地注入 10 步动态封路 · 按 Esc 退出</div>
+
+          <div class="stage-hud-bottom">
+            <p class="mode-caption" id="modeDescHud"></p>
+            <div class="hud-legend" id="mapLegend"></div>
+          </div>
+        </div>
+
+        <div class="transport-bar">
+          <button type="button" class="icon-btn" id="resetTickBtn" title="回到第 0 步" aria-label="回到起点">
+            <i data-icon="reset"></i>
+          </button>
+          <button type="button" class="icon-btn" id="prevTickBtn" title="上一步 (←)" aria-label="上一步">
+            <i data-icon="prev"></i>
+          </button>
+          <button type="button" class="play-btn" id="playBtn" title="播放 / 暂停 (Space)" aria-label="播放或暂停">
+            <i data-icon="play" data-size="18"></i>
+          </button>
+          <button type="button" class="icon-btn" id="nextTickBtn" title="下一步 (→)" aria-label="下一步">
+            <i data-icon="next"></i>
+          </button>
+
+          <div class="tick-readout">
+            <strong id="tickValue">0</strong>
+            <span id="tickMax">/ 120 步</span>
+          </div>
+
+          <div class="timeline-track">
+            <div class="fault-markers" id="faultMarkers" aria-hidden="true"></div>
+            <input type="range" id="timelineRange" min="0" max="120" step="1" value="0" aria-label="仿真时间轴">
+          </div>
+
+          <label class="speed-select" title="回放倍速">
+            <select id="speedSelect" aria-label="回放速度">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+              <option value="8">8×</option>
+            </select>
+            <i data-icon="down" data-size="12"></i>
+          </label>
+
+          <span class="end-badge" id="endBadge" data-end="Running">运行中</span>
+        </div>
+      </article>
+
+      <aside class="side-column" id="sideColumn">
+        <div class="card agent-picker-card">
+          <div class="picker-top">
+            <div class="picker-title">
+              <i data-icon="robot"></i>
+              <span>当前焦点智能体</span>
+            </div>
+            <label class="select-compact">
+              <select id="robotSelect" aria-label="选择焦点 AGV 机器人"></select>
+              <i data-icon="down" data-size="12"></i>
+            </label>
+          </div>
+          <div class="robot-chips" id="robotChips" role="group" aria-label="机器人快捷切换"></div>
+        </div>
+
+        <!-- Panel A: Modes 1 (Warehouse), 2 (Paths & Actions), 3 (Robot Vision) -->
+        <div class="inspector-stack" id="inspectorPanel">
+          <section class="card kpi-card">
+            <div class="card-head">
+              <h2>实时全局运行指标</h2>
+              <span class="policy-pill" id="activePolicyPill">意图协调</span>
+            </div>
+            <div class="kpi-grid" id="kpiGrid"></div>
+          </section>
+
+          <section class="card mode-focus-card" id="paneWarehouse">
+            <div class="card-head">
+              <h2>3D 仓储与单机作业状态</h2>
+              <span class="sub-tag" id="warehouseDutyTag">待命</span>
+            </div>
+            <dl class="detail-grid" id="warehouseDetails"></dl>
+          </section>
+
+          <section class="card mode-focus-card" id="panePaths" hidden>
+            <div class="card-head">
+              <h2>全队路径、动作与意图矩阵</h2>
+              <span class="muted-note">点击行可切换 3D 焦点</span>
+            </div>
+            <div class="fleet-table-wrap">
+              <table class="fleet-table">
+                <thead>
+                  <tr>
+                    <th>AGV</th>
+                    <th>坐标→目标</th>
+                    <th>下一步</th>
+                    <th>广播意图</th>
+                    <th>执行结果</th>
+                  </tr>
+                </thead>
+                <tbody id="fleetPathsBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card mode-focus-card" id="paneVision" hidden>
+            <div class="card-head">
+              <h2>局部感知矩阵与无线电通信</h2>
+              <span class="sub-tag" id="visionRadiusTag">7×7 窗口</span>
+            </div>
+            <div class="vision-summary" id="visionStats"></div>
+            <div class="vision-inspector-row">
+              <canvas id="vision2dCanvas" width="220" height="220" aria-label="2D 精确局部观测网格"></canvas>
+              <div class="vision-key">
+                <div><s style="--c:#2dd4bf"></s>通畅空地 (<code>.</code>)</div>
+                <div><s style="--c:#3b82f6"></s>感知货架 (<code>#</code>)</div>
+                <div><s style="--c:#f43f5e"></s>动态封路 (<code>!</code>)</div>
+                <div><s style="--c:#38bdf8"></s>邻近机器人 (<code>o</code>)</div>
+                <div><s style="--c:#1e293b"></s>遮挡/丢包 (<code>?</code>)</div>
+                <div><s class="noise-swatch"></s>传感器噪声失真</div>
+              </div>
+            </div>
+            <div class="radio-box">
+              <div class="radio-head"><i data-icon="signal"></i><span id="radioSummary">无线电收件箱</span></div>
+              <ul class="radio-list" id="radioList"></ul>
+            </div>
+          </section>
+
+          <section class="card events-card">
+            <div class="card-head">
+              <h2>关键事件时间流</h2>
+              <span class="muted-note" id="eventCountNote">0 条记录</span>
+            </div>
+            <ol class="event-list" id="eventList"></ol>
+          </section>
+        </div>
+
+        <!-- Panel B: Mode 4 (3D Neural Network Thought Process) -->
+        <div class="neural-stack" id="neuralPanel" hidden>
+          <section class="card neural-stage-card">
+            <div class="card-head">
+              <div>
+                <h2>14 → 12 → 5 神经网络思考拓扑</h2>
+                <p class="muted-note">拖拽旋转 3D 网络 · 悬停神经元查看激活与突触流</p>
+              </div>
+              <div class="neural-head-right">
+                <span class="neural-mode-badge" id="neuralModeBadge">神经网络实时决策</span>
+                <button type="button" class="btn-mini" id="resetNeuralCamBtn" title="重置 3D 神经网络视角">重置视角</button>
+              </div>
+            </div>
+            <div class="neural-canvas-wrap" id="neuralMount">
+              <div class="floating-tip" id="neuralTooltip" hidden></div>
+            </div>
+            <div class="decision-strip" id="decisionStrip"></div>
+          </section>
+
+          <section class="card neural-detail-card">
+            <div class="neural-two-col">
+              <div>
+                <div class="card-head compact">
+                  <h3>Top-3 决策归因</h3>
+                  <span class="muted-note">归因贡献 (梯度×输入)</span>
+                </div>
+                <div class="attrib-list" id="attribList"></div>
+              </div>
+
+              <div>
+                <div class="card-head compact">
+                  <h3>动作价值 Q 与概率分布</h3>
+                  <span class="muted-note" id="tabularStateNote">Softmax 策略分布</span>
+                </div>
+                <div class="action-bars" id="actionBars"></div>
+              </div>
+            </div>
+
+            <div class="curve-block">
+              <div class="card-head compact">
+                <h3>MoonBit 本地训练收敛曲线</h3>
+                <span class="muted-note" id="trainStatsNote">MLP 80 回合</span>
+              </div>
+              <div class="curve-svg-wrap" id="trainingCurveWrap"></div>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </section>
+
+    <footer class="lab-footer">
+      <span class="footer-left"><span class="live-dot"></span>MoonBit 内核确定性驱动 · 离线单文件 3D 实验台</span>
+      <span id="engineStatusText">就绪</span>
+      <span class="footer-ver">快捷键: 1–4 切换视图 · Space 播放 · ←/→ 单步</span>
+    </footer>
+  </main>
+
+  <dialog id="batchDialog" class="modal-dialog">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <h2>四策略配对基准评测 (MoonBit Batch)</h2>
+          <p class="muted-note">所有策略在完全相同的随机种子、订单波次与动态封路序列下配对测试，超时回合完整计入。</p>
+        </div>
+        <button type="button" class="icon-mini" id="closeBatchBtn" aria-label="关闭弹窗"><i data-icon="close"></i></button>
+      </div>
+      <form id="batchForm" class="batch-form">
+        <label><span>起始种子</span><input type="number" id="batchSeedStart" min="0" max="2147483640" value="100" required></label>
+        <label><span>配对组数 (1–50)</span><input type="number" id="batchCount" min="1" max="50" value="10" required></label>
+        <button type="submit" class="btn-accent" id="runBatchSubmit"><i data-icon="play" data-size="14"></i><span>运行四策略评测</span></button>
+        <div class="batch-exports" id="batchExportBtns" hidden>
+          <button type="button" class="btn-outline" id="exportBatchCsvBtn"><i data-icon="download"></i><span>导出 CSV</span></button>
+          <button type="button" class="btn-outline" id="exportBatchJsonBtn"><i data-icon="download"></i><span>导出 JSON</span></button>
+        </div>
+      </form>
+      <div id="batchResultArea" class="batch-results"></div>
+    </div>
+  </dialog>
+
+  <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+  <div class="toast" id="toastNotice" role="status" aria-live="polite" hidden></div>
+  <div class="busy-pill" id="busyBanner" hidden>
+    <span class="spinner"></span>
+    <span id="busyText">正在运行 MoonBit 引擎…</span>
+  </div>
+
+  <script>/* APP */</script>
+</body>
+</html>
