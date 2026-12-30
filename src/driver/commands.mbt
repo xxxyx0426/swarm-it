@@ -61,6 +61,15 @@ fn materialize(
 }
 
 ///|
+fn decode_net(input : Json, label : String) -> @learn.Net raise @swarm.SimError {
+  let net = match input {
+    Object(obj) => obj.get_or_default("net", input)
+    _ => input
+  }
+  decode(net, label)
+}
+
+///|
 fn pick(
   name : String,
   fields : Map[String, Json],
@@ -77,6 +86,15 @@ fn pick(
         _ => input
       }
       @exp.trained(decode(model, "model"))
+    }
+    "mlp" => {
+      let (input, label) = match (fields.get("net"), fields.get("model")) {
+        (Some(v), _) => (v, "net")
+        (None, Some(v)) => (v, "model")
+        (None, None) =>
+          raise @swarm.Invalid("mlp requires a saved net from train")
+      }
+      @exp.neural(decode_net(input, label))
     }
     _ => raise @swarm.Invalid("unknown algorithm '\{name}'")
   }
@@ -99,21 +117,29 @@ pub fn execute(request : Json) -> Json raise @swarm.SimError {
       @json.to_json(materialize(fields, seed))
     }
     "run" => {
-      allowed(fields, ["config", "seed", "algorithm", "model"])
+      allowed(fields, ["config", "seed", "algorithm", "model", "net"])
       let seed : Int32 = decode(fields.get_or_default("seed", 42), "seed")
       let name : String = decode(
         fields.get_or_default("algorithm", "coordinated"),
         "algorithm",
       )
-      guard name == "q" || !fields.contains("model") else {
-        raise @swarm.Invalid("model requires algorithm q")
+      guard name == "mlp" || !fields.contains("net") else {
+        raise @swarm.Invalid("net requires algorithm mlp")
+      }
+      guard name == "q" || name == "mlp" || !fields.contains("model") else {
+        raise @swarm.Invalid("model requires algorithm q or mlp")
+      }
+      guard !(fields.contains("net") && fields.contains("model")) else {
+        raise @swarm.Invalid("pass either net or model to run, not both")
       }
       let scenario = materialize(fields, seed)
       let policy = pick(name, fields)
       @json.to_json(@exp.record(scenario, policy, seed~))
     }
     "batch" => {
-      allowed(fields, ["config", "seeds", "algorithms", "model", "format"])
+      allowed(fields, [
+        "config", "seeds", "algorithms", "model", "net", "format",
+      ])
       let seeds : Array[Int32] = decode(
         fields.get_or_default("seeds", [1, 2, 3, 4, 5]),
         "seeds",
@@ -129,11 +155,21 @@ pub fn execute(request : Json) -> Json raise @swarm.SimError {
       guard ["json", "csv", "both"].contains(format) else {
         raise @swarm.Invalid("unknown format")
       }
-      guard seeds.length() <= 512 && names.length() <= 3 else {
-        raise @swarm.Invalid("maximum batch is 512 seeds and 3 policies")
+      guard seeds.length() <= 512 && names.length() <= 4 else {
+        raise @swarm.Invalid("maximum batch is 512 seeds and 4 policies")
       }
-      guard names.contains("q") || !fields.contains("model") else {
-        raise @swarm.Invalid("model requires q in algorithms")
+      guard names.contains("mlp") || !fields.contains("net") else {
+        raise @swarm.Invalid("net requires mlp in algorithms")
+      }
+      guard names.contains("q") ||
+        (names.contains("mlp") && !fields.contains("net")) ||
+        !fields.contains("model") else {
+        raise @swarm.Invalid("model requires q or mlp in algorithms")
+      }
+      guard !(names.contains("q") &&
+        names.contains("mlp") &&
+        !fields.contains("net")) else {
+        raise @swarm.Invalid("mlp requires net when q uses model")
       }
       let policies = names.map(name => pick(name, fields))
       let cases : Array[@exp.Case] = seeds.map(seed => {
@@ -149,12 +185,39 @@ pub fn execute(request : Json) -> Json raise @swarm.SimError {
       }
     }
     "train" => {
-      allowed(fields, ["config", "episodes"])
+      allowed(fields, ["config", "episodes", "algorithm"])
       let episodes : Int32 = decode(
         fields.get_or_default("episodes", 80),
         "episodes",
       )
-      @json.to_json(@learn.train(get_recipe(fields), episodes~))
+      let algorithm : String = decode(
+        fields.get_or_default("algorithm", "q"),
+        "algorithm",
+      )
+      let recipe = get_recipe(fields)
+      match algorithm {
+        "q" => @json.to_json(@learn.train(recipe, episodes~))
+        "mlp" => @json.to_json(@learn.train_mlp(recipe, episodes~))
+        _ => raise @swarm.Invalid("train requires algorithm q or mlp")
+      }
+    }
+    "think" => {
+      allowed(fields, ["trace", "tick", "agent", "net", "model"])
+      guard fields.get("trace") is Some(input) else {
+        raise @swarm.Invalid("missing trace")
+      }
+      guard !(fields.contains("net") && fields.contains("model")) else {
+        raise @swarm.Invalid("pass either net or model to think, not both")
+      }
+      let trace : @exp.Trace = decode(input, "trace")
+      let tick : Int32 = decode(fields.get_or_default("tick", 0), "tick")
+      let agent : Int32 = decode(fields.get_or_default("agent", 0), "agent")
+      let net : @learn.Net? = match (fields.get("net"), fields.get("model")) {
+        (Some(v), None) => Some(decode_net(v, "net"))
+        (None, Some(v)) => Some(decode_net(v, "model"))
+        _ => None
+      }
+      @json.to_json(trace.think(tick, agent, net?))
     }
     "verify" | "audit" => {
       allowed(fields, ["trace"])

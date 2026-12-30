@@ -63,6 +63,7 @@ pub(all) struct Comparison {
 pub(all) struct Report {
   schema : String
   model : @learn.Model?
+  net : @learn.Net?
   cases : Array[Case]
   trials : Array[Trial]
   aggregates : Array[Aggregate]
@@ -161,9 +162,13 @@ pub fn paired(
   }
   let labels = []
   let mut model = None
+  let mut net = None
   for policy in policies {
     if policy.model is Some(weights) {
       model = Some(saved(weights))
+    }
+    if policy.net is Some(weights) {
+      net = Some(saved_net(weights))
     }
     guard !labels.contains(policy.name) else {
       raise @swarm.Invalid("duplicate policy name")
@@ -217,6 +222,7 @@ pub fn paired(
   {
     schema: "swarm-it/report-v1",
     model,
+    net,
     cases: inputs,
     trials,
     aggregates,

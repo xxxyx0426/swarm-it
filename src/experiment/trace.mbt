@@ -25,6 +25,7 @@ pub(all) struct Trace {
   seed : Int32
   streams : Array[Int32]
   model : @learn.Model?
+  net : @learn.Net?
   scenario : @wh.Scenario
   records : Array[Record]
   returns : Array[Double]
@@ -135,6 +136,7 @@ pub fn record(
     seed,
     streams: streams(seed, frozen.starts.length()),
     model: policy.model.map(saved),
+    net: policy.net.map(saved_net),
     scenario: frozen,
     records,
     returns: result.returns,
@@ -188,7 +190,9 @@ pub fn Trace::verify(
   let controllers = match policy {
     None => None
     Some(p) => {
-      guard p.name == self.algorithm && p.model == self.model else {
+      guard p.name == self.algorithm &&
+        p.model == self.model &&
+        p.net == self.net else {
         raise @swarm.Invalid("policy metadata mismatch")
       }
       Some(Array::makei(count, id => (p.make)(id, self.streams[id])))
@@ -241,10 +245,119 @@ pub fn Trace::audit(self : Trace) -> @wh.Metrics raise @swarm.SimError {
       }
       trained(model)
     }
+    "mlp" => {
+      guard self.net is Some(net) else {
+        raise @swarm.Invalid("missing frozen neural net")
+      }
+      neural(net)
+    }
     _ =>
       raise @swarm.Invalid(
         "custom policy requires verify with a supplied policy",
       )
   }
   self.verify(policy~)
+}
+
+///|
+/// Reconstruct the exact local sensory observation received by an agent at tick.
+pub fn Trace::observation(
+  self : Trace,
+  tick : Int32,
+  agent : Int32,
+) -> @wh.Observation raise @swarm.SimError {
+  guard self.schema == TRACE_SCHEMA else {
+    raise @swarm.Invalid("unsupported trace version")
+  }
+  self.scenario.validate()
+  let count = self.scenario.starts.length()
+  guard tick >= 0 && tick < self.records.length() else {
+    raise @swarm.Invalid("tick out of range")
+  }
+  guard agent >= 0 && agent < count else {
+    raise @swarm.Invalid("agent out of range")
+  }
+  let row = self.records[tick]
+  guard row.frame.tick == tick &&
+    row.frame.robots.length() == count &&
+    row.views.length() == count else {
+    raise @swarm.Invalid("malformed trace record at tick \{tick}")
+  }
+  let radius = self.scenario.settings.radius
+  let side = 2 * radius + 1
+  let expected = side * side
+  let view = row.views[agent]
+  guard view.tiles.length() == expected else {
+    raise @swarm.Invalid("malformed view tiles at tick \{tick}")
+  }
+  let tiles : Array[@wh.Tile] = []
+  for i in 0..<expected {
+    let tile : @wh.Tile = match view.tiles[i] {
+      '?' => Unknown
+      '.' => Floor
+      '#' => Wall
+      '!' => Gate
+      'o' => Peer
+      '@' => SelfCell
+      _ => raise @swarm.Invalid("invalid tile code in view")
+    }
+    tiles.push(tile)
+  }
+  let robot = row.frame.robots[agent]
+  {
+    id: agent,
+    tick,
+    width: self.scenario.rows[0].length(),
+    height: self.scenario.rows.length(),
+    position: robot.position,
+    target: robot.target,
+    carrying: robot.carrying,
+    last: robot.last,
+    stall: robot.stall,
+    recovery: robot.stall >= self.scenario.settings.deadlock,
+    radius,
+    tiles,
+    messages: view.messages.copy(),
+  }
+}
+
+///|
+/// Run a deterministic neural forward pass on the recorded observation at (tick, agent).
+pub fn Trace::think(
+  self : Trace,
+  tick : Int32,
+  agent : Int32,
+  net? : @learn.Net,
+) -> @learn.Thought raise @swarm.SimError {
+  check_name(self.algorithm)
+  let obs = self.observation(tick, agent)
+  let weights = match net {
+    Some(supplied) => supplied
+    None =>
+      match self.net {
+        Some(embedded) => embedded
+        None =>
+          raise @swarm.Invalid(
+            "trace has no neural net; supply net from train --algorithm mlp",
+          )
+      }
+  }
+  let frozen = weights.freeze()
+  let (recorded, intent) = if tick + 1 < self.records.length() {
+    let actions = self.records[tick + 1].actions
+    guard actions.length() == self.scenario.starts.length() else {
+      raise @swarm.Invalid("unexpected actions at tick \{tick + 1}")
+    }
+    let action = actions[agent]
+    (Some(action.direction), action.intent)
+  } else {
+    (None, None)
+  }
+  frozen.inspect(
+    obs,
+    algorithm=self.algorithm,
+    recorded?,
+    intent?,
+    tabular?=self.model,
+  )
 }

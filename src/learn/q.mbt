@@ -63,6 +63,14 @@ fn state(o : @warehouse.Observation, goal : @warehouse.Pos) -> Int32 {
 }
 
 ///|
+pub fn state_index(o : @warehouse.Observation) -> Int32? {
+  match o.target {
+    Some(goal) => Some(state(o, goal))
+    None => None
+  }
+}
+
+///|
 fn best(row : Array[Double]) -> Int32 {
   let mut at = 0
   for i in 1..<row.length() {

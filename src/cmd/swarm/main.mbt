@@ -6,13 +6,15 @@ let usage =
   #|swarm generate [--seed 42]                          materialize a scenario
   #|swarm run [--algorithm coordinated] [--seed 42]     emit a complete trace
   #|swarm batch [--seeds 1,2,3] [--format json|csv]     compare on paired seeds
-  #|swarm train [--episodes 80]                         fit a shared Q table
+  #|swarm train [--algorithm q|mlp] [--episodes 80]     fit a Q table or MLP net
+  #|swarm think --trace FILE [--tick 0] [--agent 0] [--net FILE]  inspect neural pass
   #|swarm verify --trace FILE                           recompute a trace
   #|swarm audit --trace FILE                            also recompute policy decisions
   #|
   #|--config FILE        recipe or explicit scenario (train takes a recipe)
-  #|--algorithms LIST    batch policies, e.g. independent,coordinated,q
-  #|--model FILE         saved training output, required for q
+  #|--algorithms LIST    batch policies, e.g. independent,coordinated,q,mlp
+  #|--model FILE         saved training output for q (or mlp)
+  #|--net FILE           saved neural weights from train --algorithm mlp
   #|--out FILE           create a new file instead of printing to stdout
   #|--help               show this text
   #|
@@ -48,9 +50,10 @@ async fn command(args : Array[String]) -> Unit {
     }
     match name {
       "out" => output = Some(value)
-      "config" | "model" | "trace" => request[name] = read_input(value)
+      "config" | "model" | "net" | "trace" => request[name] = read_input(value)
       "algorithm" | "format" => request[name] = Json::string(value)
-      "seed" | "episodes" => request[name] = @driver.parse(value)
+      "seed" | "episodes" | "tick" | "agent" =>
+        request[name] = @driver.parse(value)
       "seeds" => request[name] = @driver.parse("[\{value}]")
       "algorithms" =>
         request[name] = Json::array(

@@ -152,3 +152,111 @@ test "bounded replay refuses dense fan-out but metrics can still run" {
   let report = @experiment.paired([{ seed: 8, scenario, }], [sender])
   assert_eq(report.trials[0].metrics.steps, 80)
 }
+
+///|
+test "Trace::observation matches live world.observations bit-for-bit across a noisy delayed episode" {
+  let scenario = fixture()
+  let trace = @experiment.record(scenario, @experiment.coordinated(), seed=72)
+  let world = @wh.World::new(scenario, seed=72)
+  let count = scenario.starts.length()
+  for tick in 0..<trace.records.length() {
+    let live = world.observations()
+    for agent in 0..<count {
+      assert_eq(trace.observation(tick, agent), live[agent])
+    }
+    if tick + 1 < trace.records.length() {
+      ignore(world.step(trace.records[tick + 1].actions))
+    }
+  }
+  for
+    (bad_tick, bad_agent) in [
+      (-1, 0),
+      (trace.records.length(), 0),
+      (0, -1),
+      (0, count),
+    ] {
+    let ok = try {
+      ignore(trace.observation(bad_tick, bad_agent))
+      true
+    } catch {
+      _ => false
+    }
+    assert_false(ok)
+  }
+}
+
+///|
+test "mlp trace verify, audit, tamper checks, mutation isolation and counterfactual think" {
+  let r = @scenarios.standard()
+  let small_recipe = { ..r, waves: 1, agents: 2, layout: "open", }
+  let training = @learn.train_mlp(small_recipe, episodes=6)
+  let saved_copy = @learn.train_mlp(small_recipe, episodes=6).net
+  let controller = @experiment.neural(training.net)
+  training.net.w1.clear()
+  training.net.b1.clear()
+  training.net.w2.clear()
+  training.net.b2.clear()
+
+  let trace = @experiment.record(fixture(), controller, seed=5)
+  let report = @experiment.benchmark(r, [1], [controller])
+  assert_true(trace.net == report.net)
+  guard report.net is Some(rep_net) else { fail("net omitted from report") }
+  rep_net.w1.clear()
+  assert_true(trace.verify() == trace.audit())
+  let missing_err = try {
+    ignore({ ..trace, net: None, }.audit())
+    ""
+  } catch {
+    e => e.message()
+  }
+  assert_true(missing_err.contains("missing frozen neural net"))
+
+  let other_net = @learn.train_mlp(small_recipe, episodes=1).net
+  let mismatch_err = try {
+    ignore(trace.verify(policy=@experiment.neural(other_net)))
+    ""
+  } catch {
+    e => e.message()
+  }
+  assert_eq(mismatch_err, "policy metadata mismatch")
+  for tick in 0..<(trace.records.length() - 1) {
+    let thought = trace.think(tick, 0)
+    assert_eq(thought.algorithm, "mlp")
+    assert_eq(thought.recorded, Some(thought.chosen))
+    assert_eq(thought.intent, None)
+    assert_eq(thought.tabular_q, None)
+  }
+  let terminal_thought = trace.think(trace.records.length() - 1, 0)
+  assert_eq(terminal_thought.recorded, None)
+  assert_eq(terminal_thought.intent, None)
+  let coord_trace = @experiment.record(
+    fixture(),
+    @experiment.coordinated(),
+    seed=5,
+  )
+  let no_net_ok = try {
+    ignore(coord_trace.think(2, 0))
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(no_net_ok)
+
+  let probe = coord_trace.think(2, 0, net=saved_copy)
+  assert_eq(probe.schema, "swarm-it/thought-v1")
+  assert_eq(probe.algorithm, "coordinated")
+  assert_eq(probe.tick, 2)
+  assert_eq(probe.agent, 0)
+  assert_eq(probe.recorded, Some(coord_trace.records[3].actions[0].direction))
+  assert_eq(probe.intent, coord_trace.records[3].actions[0].intent)
+  let q_model = @learn.train(small_recipe, episodes=5).model
+  let q_trace = @experiment.record(
+    fixture(),
+    @experiment.trained(q_model),
+    seed=5,
+  )
+  let q_probe = q_trace.think(0, 0, net=saved_copy)
+  assert_eq(q_probe.algorithm, "q")
+  assert_true(q_probe.tabular_state is Some(_))
+  assert_true(q_probe.tabular_q is Some(row) && row.length() == 5)
+}

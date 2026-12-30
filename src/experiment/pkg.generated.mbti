@@ -19,6 +19,8 @@ pub fn custom(String, (Int32, Int32) -> (@warehouse.Observation) -> @warehouse.A
 
 pub fn independent() -> Policy
 
+pub fn neural(@learn.Net) -> Policy raise @swarm-it.SimError
+
 pub fn paired(Array[Case], Array[Policy]) -> Report raise @swarm-it.SimError
 
 pub fn record(@warehouse.Scenario, Policy, seed~ : Int32) -> Trace raise @swarm-it.SimError
@@ -77,6 +79,7 @@ pub(all) struct Record {
 pub(all) struct Report {
   schema : String
   model : @learn.Model?
+  net : @learn.Net?
   cases : Array[Case]
   trials : Array[Trial]
   aggregates : Array[Aggregate]
@@ -103,11 +106,14 @@ pub(all) struct Trace {
   seed : Int32
   streams : Array[Int32]
   model : @learn.Model?
+  net : @learn.Net?
   scenario : @warehouse.Scenario
   records : Array[Record]
   returns : Array[Double]
 }
 pub fn Trace::audit(Self) -> @warehouse.Metrics raise @swarm-it.SimError
+pub fn Trace::observation(Self, Int32, Int32) -> @warehouse.Observation raise @swarm-it.SimError
+pub fn Trace::think(Self, Int32, Int32, net? : @learn.Net) -> @learn.Thought raise @swarm-it.SimError
 pub fn Trace::verify(Self, policy? : Policy) -> @warehouse.Metrics raise @swarm-it.SimError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

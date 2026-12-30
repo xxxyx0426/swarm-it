@@ -4,6 +4,7 @@ pub struct Policy {
   name : String
   make : (Int32, Int32) -> (@wh.Observation) -> @wh.Action
   priv model : @learn.Model?
+  priv net : @learn.Net?
 }
 
 ///|
@@ -12,10 +13,10 @@ pub fn custom(
   make : (Int32, Int32) -> (@wh.Observation) -> @wh.Action,
 ) -> Policy raise @swarm.SimError {
   check_name(name)
-  guard !["independent", "coordinated", "q"].contains(name) else {
+  guard !["independent", "coordinated", "q", "mlp"].contains(name) else {
     raise @swarm.Invalid("reserved policy name '\{name}'")
   }
-  { name, make, model: None, }
+  { name, make, model: None, net: None, }
 }
 
 ///|
@@ -24,13 +25,24 @@ fn saved(model : @learn.Model) -> @learn.Model {
 }
 
 ///|
+fn saved_net(net : @learn.Net) -> @learn.Net {
+  {
+    ..net,
+    w1: net.w1.map(row => row.copy()),
+    b1: net.b1.copy(),
+    w2: net.w2.map(row => row.copy()),
+    b2: net.b2.copy(),
+  }
+}
+
+///|
 pub fn independent() -> Policy {
-  { name: "independent", make: @policies.independent, model: None, }
+  { name: "independent", make: @policies.independent, model: None, net: None, }
 }
 
 ///|
 pub fn coordinated() -> Policy {
-  { name: "coordinated", make: @policies.coordinated, model: None, }
+  { name: "coordinated", make: @policies.coordinated, model: None, net: None, }
 }
 
 ///|
@@ -40,6 +52,18 @@ pub fn trained(model : @learn.Model) -> Policy raise @swarm.SimError {
     name: "q",
     make: (_, _) => obs => frozen.act(obs),
     model: Some(saved(model)),
+    net: None,
+  }
+}
+
+///|
+pub fn neural(net : @learn.Net) -> Policy raise @swarm.SimError {
+  let frozen = net.freeze()
+  {
+    name: "mlp",
+    make: (_, _) => obs => frozen.act(obs),
+    model: None,
+    net: Some(saved_net(net)),
   }
 }
 

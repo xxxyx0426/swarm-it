@@ -20,6 +20,7 @@ function rejected(args, expected) {
 
 try {
   assert.match(cli('--help'), /swarm verify/)
+  assert.match(cli('--help'), /swarm think/)
   assert.deepEqual(json('defaults'), js({ op: 'defaults' }))
   assert.deepEqual(json('defaults'), read(config('aisles')))
   for (const [name, seed, algorithm] of [
@@ -57,14 +58,38 @@ try {
   const learned = json('run', '--algorithm', 'q', '--model', modelPath, '--seed', '20')
   assert.deepEqual(learned.model, trained.model)
   assert.deepEqual(js({ op: 'audit', trace: learned }), learned.records.at(-1).frame.metrics)
+
+  const netPath = file('mlp.json')
+  cli('train', '--algorithm', 'mlp', '--episodes', '25', '--config', config('train'), '--out', netPath)
+  const trainedNet = read(netPath)
+  assert.deepEqual(trainedNet, js({ op: 'train', algorithm: 'mlp', config: read(config('train')), episodes: 25 }))
+  const mlpTracePath = file('mlp-trace.json')
+  cli('run', '--algorithm', 'mlp', '--net', netPath, '--seed', '20', '--out', mlpTracePath)
+  const mlpTrace = read(mlpTracePath)
+  assert.deepEqual(mlpTrace, js({ op: 'run', algorithm: 'mlp', net: trainedNet, seed: 20 }))
+  assert.deepEqual(mlpTrace.net, trainedNet.net)
+  assert.deepEqual(json('audit', '--trace', mlpTracePath), js({ op: 'audit', trace: mlpTrace }))
+  assert.deepEqual(js({ op: 'audit', trace: mlpTrace }), mlpTrace.records.at(-1).frame.metrics)
+
+  const thoughtMlp = json('think', '--trace', mlpTracePath, '--tick', '2', '--agent', '0')
+  assert.deepEqual(thoughtMlp, js({ op: 'think', trace: mlpTrace, tick: 2, agent: 0 }))
+  assert.equal(thoughtMlp.chosen, thoughtMlp.recorded)
+
+  const coordTracePath = file('aisles-coord.json')
+  cli('run', '--config', config('aisles'), '--seed', '42', '--algorithm', 'coordinated', '--out', coordTracePath)
+  const coordTrace = read(coordTracePath)
+  const thoughtCoord = json('think', '--trace', coordTracePath, '--tick', '2', '--agent', '0', '--net', netPath)
+  assert.deepEqual(thoughtCoord, js({ op: 'think', trace: coordTrace, tick: 2, agent: 0, net: trainedNet }))
+  assert.equal(thoughtCoord.algorithm, 'coordinated')
+
   const args = ['batch', '--config', config('crossdock'), '--seeds', '3,4,5',
-    '--algorithms', 'independent,coordinated,q', '--model', modelPath]
+    '--algorithms', 'independent,coordinated,q,mlp', '--model', modelPath, '--net', netPath]
   const { report, csv } = js({ op: 'batch', config: read(config('crossdock')), seeds: [3,4,5],
-    algorithms: ['independent','coordinated','q'], model: trained, format: 'both' })
+    algorithms: ['independent','coordinated','q','mlp'], model: trained, net: trainedNet, format: 'both' })
   assert.deepEqual(json(...args), report)
   assert.equal(cli(...args, '--format', 'csv').replaceAll('\r\n','\n'), csv)
   const [head, ...lines] = csv.trim().split('\n')
-  assert.equal(lines.length, 9)
+  assert.equal(lines.length, 12)
   const keys = head.split(',')
   lines.forEach((line, i) => {
     const vals = line.split(',')
@@ -73,17 +98,19 @@ try {
     const flat = { ...run, ...metrics }
     keys.forEach((k, j) => assert.equal(typeof flat[k] === 'number' ? Number(vals[j]) : vals[j], flat[k]))
   })
-  console.log('Native and JS match for training, 9 paired trials and every CSV column')
+  console.log('Native and JS match for Q + MLP training, think introspection, 12 paired trials and every CSV column')
   rejected(['batch', '--seeds', '1,1'], /unique/)
   rejected(['generate', '--seed', '4', '--seed', '5'], /duplicate/)
   rejected(['run', '--algorithm', 'q'], /requires/)
+  rejected(['run', '--algorithm', 'mlp'], /requires/)
+  rejected(['think', '--trace', coordTracePath], /neural net/)
   rejected(['run', '--nonsense', 'true'], /unknown/)
   rejected(['run', '--seed', '0.5'], /seed/)
   writeFileSync(file('malformed.json'), '{"rows":[],"rows":[]}')
   rejected(['run', '--config', file('malformed.json')], /JSON/)
   console.log('Invalid data, tampered rewards and accidental overwrite rejected')
 } finally {
-  for (const name of ['aisles','crossdock','passing-bay','train','模型','malformed']) {
+  for (const name of ['aisles','crossdock','passing-bay','train','模型','mlp','mlp-trace','aisles-coord','malformed']) {
     const path = file(name + '.json')
     if (existsSync(path)) unlinkSync(path)
   }

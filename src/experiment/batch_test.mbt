@@ -102,7 +102,8 @@ test "invalid pairing keys and reserved training seeds fail before execution" {
     }
     assert_false(ok)
   }
-  for bad in ["=formula", "comma,name", "q", "independent", "coordinated"] {
+  for
+    bad in ["=formula", "comma,name", "q", "mlp", "independent", "coordinated"] {
     let ok = try {
       ignore(@experiment.custom(bad, p.make))
       true
@@ -135,6 +136,38 @@ test "held-out tabular evaluation and independent controllers use the same cases
     assert_true(
       report.trials[2 * i].metrics ==
       @experiment.record(c.scenario, frozen, seed=c.seed).verify(),
+    )
+  }
+}
+
+///|
+test "four-policy paired benchmark preserves both tabular model and neural net" {
+  let standard = @scenarios.standard()
+  let recipe = {
+    ..standard,
+    layout: "open",
+    agents: 2,
+    waves: 1,
+    settings: { ..standard.settings, horizon: 12, },
+  }
+  let q_train = @learn.train(recipe, episodes=4)
+  let mlp_train = @learn.train_mlp(recipe, episodes=4)
+  let policies = [
+    @experiment.independent(),
+    @experiment.coordinated(),
+    @experiment.trained(q_train.model),
+    @experiment.neural(mlp_train.net),
+  ]
+  let report = @experiment.benchmark(recipe, [0, 1], policies)
+  assert_eq(report.trials.length(), 8)
+  assert_eq(report.aggregates.length(), 4)
+  assert_eq(report.comparisons.length(), 3)
+  assert_eq(report.model, Some(q_train.model))
+  assert_eq(report.net, Some(mlp_train.net))
+  for i, c in report.cases {
+    assert_true(
+      report.trials[4 * i + 3].metrics ==
+      @experiment.record(c.scenario, policies[3], seed=c.seed).audit(),
     )
   }
 }

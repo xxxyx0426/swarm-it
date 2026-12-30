@@ -10,13 +10,25 @@ import {
 }
 
 // Values
+pub fn feature_names() -> Array[String]
+
+pub fn features(@warehouse.Observation) -> Array[Double]
+
+pub fn state_index(@warehouse.Observation) -> Int32?
+
 pub fn train(@scenarios.Recipe, episodes~ : Int32) -> Training raise @swarm-it.SimError
+
+pub fn train_mlp(@scenarios.Recipe, episodes~ : Int32) -> NetTraining raise @swarm-it.SimError
 
 // Errors
 
 // Types and methods
 type Frozen
 pub fn Frozen::act(Self, @warehouse.Observation) -> @warehouse.Action
+
+type FrozenNet
+pub fn FrozenNet::act(Self, @warehouse.Observation) -> @warehouse.Action
+pub fn FrozenNet::inspect(Self, @warehouse.Observation, algorithm~ : String, recorded? : @warehouse.Move, intent? : @warehouse.Move, tabular? : Model) -> Thought
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Model {
@@ -29,12 +41,51 @@ pub(all) struct Model {
 pub fn Model::freeze(Self) -> Frozen raise @swarm-it.SimError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Net {
+  schema : String
+  recipe : @scenarios.Recipe
+  episodes : Int32
+  updates : Int32
+  w1 : Array[Array[Double]]
+  b1 : Array[Double]
+  w2 : Array[Array[Double]]
+  b2 : Array[Double]
+}
+pub fn Net::freeze(Self) -> FrozenNet raise @swarm-it.SimError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct NetTraining {
+  net : Net
+  curve : Array[Point]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Point {
   seed : Int32
   epsilon : Int32
   steps : Int32
   reward : Double
   completion : Double
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Thought {
+  schema : String
+  algorithm : String
+  tick : Int32
+  agent : Int32
+  has_target : Bool
+  features : Array[String]
+  inputs : Array[Double]
+  pre_hidden : Array[Double]
+  hidden : Array[Double]
+  q_values : Array[Double]
+  probs : Array[Double]
+  chosen : @warehouse.Move
+  recorded : @warehouse.Move?
+  intent : @warehouse.Move?
+  tabular_state : Int32?
+  tabular_q : Array[Double]?
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
