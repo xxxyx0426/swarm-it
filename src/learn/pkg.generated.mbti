@@ -1,0 +1,48 @@
+// Generated file, DON'T EDIT IT
+package "xxxyx0426/swarm-it/learn"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "xxxyx0426/swarm-it",
+  "xxxyx0426/swarm-it/scenarios",
+  "xxxyx0426/swarm-it/warehouse",
+}
+
+// Values
+pub fn train(@scenarios.Recipe, episodes~ : Int32) -> Training raise @swarm-it.SimError
+
+// Errors
+
+// Types and methods
+type Frozen
+pub fn Frozen::act(Self, @warehouse.Observation) -> @warehouse.Action
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Model {
+  schema : String
+  recipe : @scenarios.Recipe
+  episodes : Int32
+  updates : Int32
+  q : Array[Array[Double]]
+}
+pub fn Model::freeze(Self) -> Frozen raise @swarm-it.SimError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Point {
+  seed : Int32
+  epsilon : Int32
+  steps : Int32
+  reward : Double
+  completion : Double
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Training {
+  model : Model
+  curve : Array[Point]
+}
+
+// Type aliases
+
+// Traits
