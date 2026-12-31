@@ -49,5 +49,6 @@ jobs:
           node-version: '22'
       - working-directory: integrations/moonrl
         run: |
+          moon update
           moon test . --deny-warn
           moon test . --target js --deny-warn
