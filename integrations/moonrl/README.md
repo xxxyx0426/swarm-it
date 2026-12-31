@@ -2,11 +2,18 @@
 
 本目录是独立适配模块。用本目录的 `moon.work` 引用上两级的主模块，无需先发布。首次运行会由 MoonBit 下载 [moonbitstack/moonrl 0.5.0](https://mooncakes.io/docs/moonbitstack/moonrl%400.5.0/marl) 及其传递依赖。官方包清单的 SHA-256 为 `02c19efd7997d3ee88577ad2833605273770825b5922fa60e27cc84e78f29f8d`。使用当前工具链，可在本目录下查看 `.mooncakes/moonbitstack/moonrl/src/marl/pkg.generated.mbti`。
 
+从完整仓库根目录运行以下命令。使用支持 `moon.work` 的 MoonBit 工具链和 Node.js 22+。首次同步需要联网，不需要手动添加依赖或安装 npm 包。
+
 ```sh
 cd integrations/moonrl
+moon update
 moon test . --deny-warn
 moon test . --target js --deny-warn
 ```
+
+默认目标为 Wasm GC，第二条测试使用 JS。两者各运行 2 项测试。如果在测试开始前看到 `module was not found in the registry`，检查 `moon update` 是否成功，以及更新与测试是否共用同一 `MOON_HOME`。在仓库根目录运行的主模块测试不包括这个独立模块。
+
+Run the commands above from the root of a full checkout. The workspace links the local Swarm it! source. Use Node.js 22+ and a MoonBit toolchain with workspace support. A fresh installation needs network access for the registry and dependencies. Both Wasm GC and JS should pass two tests each. These commands match the [Verify job](../../.github/workflows/ci.yml).
 
 [实际可运行示例](adapter_test.mbt) 通过 MoonRL 真实泛型约束调用两个接口，再与仓库原生 step 逐项比较。[接口清单](pkg.generated.mbti) 与 [实现](adapter.mbt) 一并提供。
 

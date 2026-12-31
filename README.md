@@ -1,5 +1,7 @@
 # Swarm it!
 
+[![Verify](https://github.com/xxxyx0426/swarm-it/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xxxyx0426/swarm-it/actions/workflows/ci.yml)
+
 **面向部分可观测环境的多智能体协作鲁棒性评测与决策分析平台** · MoonBit · Apache-2.0 · [English](README.en.md)
 
 同一批搬运任务遇到通信延时、感知失真和通道封锁时，哪种策略还能交付？哪台机器人先陷入停滞？选中一条超时记录，可以复算它所在的回合，对照环境实况、机器人收到的观测与消息、决策、执行结果和奖励。
@@ -8,12 +10,19 @@
 
 ## 快速开始
 
-离线包用户直接打开 `Swarm-it.html`。使用源码时，安装 [MoonBit](https://www.moonbitlang.com/download/) 与 Node.js 22 或更新版本，在项目根目录运行以下命令。仿真库和 CLI 不需要 npm。原生目标需本机 C 编译工具链。
+从[公开仓库](https://github.com/xxxyx0426/swarm-it)获取源码。安装 [MoonBit](https://www.moonbitlang.com/download/) 后即可运行核心测试和两个示例。构建浏览器实验台另需 Node.js 22 或更新版本，原生 CLI 需要 C 编译工具链。
 
 ```sh
+git clone https://github.com/xxxyx0426/swarm-it.git
+cd swarm-it
 moon test
 moon run src/examples/policy
 moon run src/examples/channel
+```
+
+在同一目录构建离线页面。首次安装 npm 依赖需要联网。
+
+```sh
 npm ci
 npm run build:web
 ```
@@ -48,8 +57,8 @@ npm run benchmark:check
 ## 接入与验证
 
 - [自定义仓库策略](src/examples/policy/main.mbt) 使用单机局部观测接入 `@exp.stress`。另一个[非仓库信道环境](src/examples/channel/main.mbt)复用通用执行器。
-- [MoonRL 0.5.0 可选模块](integrations/moonrl/README.md) 实现 `ParallelEnv` 和 `MultiEnv`。
+- [MoonRL 0.5.0 可选模块](integrations/moonrl/README.md) 实现 `ParallelEnv` 和 `MultiEnv`。在 `integrations/moonrl` 先执行 `moon update` 初始化索引，再按模块说明运行两条严格测试。
 - [架构图](docs/ARCHITECTURE.md) · [同类项目对照](docs/RESEARCH.md) · [验收与发布边界](docs/ACCEPTANCE.md) · [开源说明](THIRD_PARTY.md) · [版本记录](CHANGELOG.md)。
 - `npm test` 运行四目标编译和测试、原生与 JS 对照、独立运动判定和离线打包测试。另用 `python -m pip install playwright==1.66.1`、`python -m playwright install chromium`、`python tests/browser.py` 进行真实浏览器检查。本机已安装 Chrome 时可改用 `python tests/browser.py --channel chrome`。
 
-标准地图由代码生成，样例只使用合成订单和本地训练结果。项目仍是本地候选版本。Mooncakes 源码包仅包含库、命令行、示例和说明，交互前端、独立适配模块与完整实验数据随完整源码提供。
+标准地图由代码生成，样例只使用合成订单和本地训练结果。当前源码版本为 0.2.0，尚未发布到 Mooncakes。浏览器源码、可选适配模块和基准数据均随 Git 仓库提供。仿真、训练、指标计算和回放校验由 MoonBit 实现，Three.js 负责交互展示。
